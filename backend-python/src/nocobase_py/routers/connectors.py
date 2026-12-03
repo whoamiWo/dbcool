@@ -8,12 +8,19 @@ from fastapi.responses import JSONResponse
 
 from nocobase_py.db.session import get_db_session
 from nocobase_py.models.settings import Settings
+from nocobase_py.security import get_current_user
 from nocobase_py.services.connector_manager import connector_manager
 from nocobase_py.services.connectors import list_connectors
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/connectors", tags=["connectors"])
+router = APIRouter(
+    prefix="/api/connectors",
+    tags=["connectors"],
+    # 此前整组端点没有任何认证依赖：同网段任意容器/本机进程即可用已配置的
+    # IM 凭证群发消息，或触发指向任意 URL 的健康检查。
+    dependencies=[Depends(get_current_user)],
+)
 
 
 @router.get("")
