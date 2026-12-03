@@ -29,6 +29,9 @@ public class WebhookTaskHandler implements AsyncTaskHandler {
     private static final Logger log = LoggerFactory.getLogger(WebhookTaskHandler.class);
     private final RestTemplate restTemplate = new RestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
+    /** 出站目标校验的私网豁免列表，与其他出站调用共用同一配置项。 */
+    @org.springframework.beans.factory.annotation.Value("${app.outbound.allow-private-hosts:}")
+    private String allowPrivateHosts = "";
 
     @Override
     public void handle(AsyncTask task) {
@@ -37,6 +40,14 @@ public class WebhookTaskHandler implements AsyncTaskHandler {
         String secret = (String) payload.get("secret");
         String eventName = (String) payload.get("event");
         String body = buildBody(payload);
+
+        // 订阅目标由管理员配置，同样不得指向本机/私网：保留重试只会反复打内网。
+        try {
+            com.nocobase.workflow.handler.OutboundUrlGuard.ensureAllowed(targetUrl, allowPrivateHosts);
+        } catch (IllegalArgumentException e) {
+            log.error("[webhook] 目标地址被出站策略拒绝，丢弃本次推送 → {} : {}", targetUrl, e.getMessage());
+            return;
+        }
 
         try {
             HttpHeaders headers = new HttpHeaders();

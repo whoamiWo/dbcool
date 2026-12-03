@@ -98,6 +98,11 @@ app:
   # false(默认)=fail-closed(无策略/异常一律拒绝);true=灰度回滚窗口用。
   acl:
     fail-open: ${ACL_FAIL_OPEN:false}
+  # 出站目标校验：默认禁止后端请求本机/私网/链路本地地址（含云元数据），
+  # 防止用户可配置的 URL（工作流 HTTP 节点、Webhook 订阅）把后端当内网跳板。
+  # 企业内网集成需按主机名显式放行，逗号分隔；* 表示全部放行。
+  outbound:
+    allow-private-hosts: ${OUTBOUND_ALLOW_PRIVATE_HOSTS:}
 
   # 钉钉集成配置(Week 1-4 Phase 4)
   # 凭证从钉钉开发者后台获取: https://open-dev.dingtalk.com

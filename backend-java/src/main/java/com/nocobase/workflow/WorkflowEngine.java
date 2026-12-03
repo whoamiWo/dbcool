@@ -97,6 +97,9 @@ public class WorkflowEngine {
     private final RestTemplate restTemplate = new RestTemplate();
     /** Week 41 D4b.1:节点策略化注册表。 */
     private final WorkflowNodeHandlerRegistry handlerRegistry;
+    /** 出站目标校验的私网豁免列表，与 HttpNodeHandler 共用同一配置项。 */
+    @org.springframework.beans.factory.annotation.Value("${app.outbound.allow-private-hosts:}")
+    private String allowPrivateHosts = "";
 
     public WorkflowEngine(
             WorkflowInstanceRepository instanceRepository,
@@ -472,6 +475,15 @@ public class WorkflowEngine {
 
         if (url == null || url.isBlank()) {
             log.warn("workflow {} http node missing url", instance.getId());
+            return;
+        }
+
+        // legacy 兜底路径与 HttpNodeHandler 是两套实现，出站校验必须同时生效。
+        try {
+            com.nocobase.workflow.handler.OutboundUrlGuard.ensureAllowed(url, allowPrivateHosts);
+        } catch (IllegalArgumentException e) {
+            log.warn("workflow {} http node {} target rejected: {}",
+                    instance.getId(), node.get("id"), e.getMessage());
             return;
         }
 
