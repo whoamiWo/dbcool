@@ -193,6 +193,7 @@ public class AttachmentController {
         String contentType = inferContentType(bytes, storageKey);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_TYPE, contentType)
+                .header("X-Content-Type-Options", "nosniff")
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + decodeFilename(storageKey) + "\"")
                 .body(bytes);
     }
@@ -285,7 +286,10 @@ public class AttachmentController {
                 case "jpg", "jpeg" -> "image/jpeg";
                 case "gif" -> "image/gif";
                 case "webp" -> "image/webp";
-                case "svg" -> "image/svg+xml";
+                // SVG 是可执行文档（内嵌 <script> 在顶层加载时执行），
+                // 上传时的 contentType 可被伪造成 text/plain 绕过白名单，
+                // 因此不能仅凭扩展名让它以 inline 渲染在同源下。
+                case "svg" -> "application/octet-stream";
                 case "pdf" -> "application/pdf";
                 case "doc" -> "application/msword";
                 case "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
