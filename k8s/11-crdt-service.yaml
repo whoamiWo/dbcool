@@ -20,7 +20,10 @@ spec:
     spec:
       containers:
         - name: crdt-service
-          image: node:20-alpine
+          # 生产部署用 release.yml 构建发布的镜像（与 backend-java/python/frontend 同为 2.1.1）。
+          # 修复前此处为 node:20-alpine 且无 command/代码挂载，容器启动后无应用进程，
+          # /health 永远不就绪，CRDT 合并能力实际缺失。
+          image: ghcr.io/whoamiwo/dbcool/dbcool-crdt-service:2.1.1
           imagePullPolicy: IfNotPresent
           workingDir: /app
           ports:
