@@ -21,6 +21,20 @@ interface FormRuntimeProps {
 }
 
 /**
+ * 提交后跳转地址的协议白名单。
+ *
+ * 表单规则由任意登录用户配置、公开分享页由匿名访客填写：若允许
+ * `javascript:` 等伪协议，配置者就能对匿名访客执行脚本。
+ */
+export function safeRedirectUrl(url: string): string | null {
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return null;
+}
+
+/**
  * 运行时表单渲染器 — Week 8 MVP:
  * - 根据 layout 顺序显示字段
  * - 支持 visibility 显隐
@@ -130,7 +144,13 @@ export function FormRuntime({
     if (rule.action === 'stay') {
       setSubmitMessage(rule.message ?? t('formRuntime.submitSuccess'));
     } else if (rule.action === 'redirect' && rule.url) {
-      window.location.href = rule.url;
+      const target = safeRedirectUrl(rule.url);
+      if (target) {
+        window.location.href = target;
+      } else {
+        console.warn('FormRuntime: 拒绝非 http(s) 的跳转地址', rule.url);
+        setSubmitMessage(rule.message ?? t('formRuntime.submitSuccess'));
+      }
     } else if (rule.action === 'workflow' && rule.workflowId) {
       await onTriggerWorkflow?.(rule.workflowId, payload);
       setSubmitMessage(rule.message ?? t('formRuntime.workflowTriggered'));

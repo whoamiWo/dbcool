@@ -112,6 +112,30 @@ describe('US-106 提交后动作', () => {
     Object.defineProperty(window, 'location', { configurable: true, value: original });
   });
 
+  it('redirect:拒绝 javascript: 伪协议，不执行脚本', async () => {
+    const hrefSetter = vi.fn();
+    const original = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...original, set href(v: string) { hrefSetter(v); }, get href() { return original.href; } },
+    });
+
+    render(
+      <FormRuntime
+        form={formWith({ submit: { action: 'redirect', url: 'javascript:alert(1)' } })}
+        fields={fields}
+        onSubmit={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    await fillAndSubmit();
+
+    await new Promise((r) => setTimeout(r, 50));
+    expect(hrefSetter).not.toHaveBeenCalled();
+
+    Object.defineProperty(window, 'location', { configurable: true, value: original });
+  });
+
   it('未配置 submit 规则时不显示提示', async () => {
     render(
       <FormRuntime
