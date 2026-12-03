@@ -71,8 +71,18 @@ function uint8ArrayToBase64(bytes) {
 
 // ==================== 服务端合并核心 ====================
 
-/** 内存中的文档缓存（加速读取） */
+/** 内存中的文档缓存（加速读取）；超出上限时淘汰最早插入的条目 */
 const docCache = new Map(); // docId → { doc: Y.Doc, version: number }
+const MAX_CACHED_DOCS = 200;
+
+/** 写入缓存，必要时淘汰最旧条目，避免任意 docId 撑爆进程内存 */
+function cacheDoc(docId, entry) {
+  if (!docCache.has(docId) && docCache.size >= MAX_CACHED_DOCS) {
+    const oldest = docCache.keys().next().value;
+    docCache.delete(oldest);
+  }
+  docCache.set(docId, entry);
+}
 
 /**
  * 获取文档（优先内存缓存，否则从数据库加载）
@@ -95,18 +105,17 @@ async function getDocument(docId) {
     if (state && state.length > 0) {
       Y.applyUpdate(doc, new Uint8Array(state));
     }
-    const cache = { doc, version: rows[0].version || 0 };
-    docCache.set(docId, cache);
+    // pg 把 BIGINT 返回成字符串，不转数字会让 version + 1 变成字符串拼接（"3"+1="31"）
+    const cache = { doc, version: Number(rows[0].version) || 0 };
+    cacheDoc(docId, cache);
     console.log(`[CRDT] 从数据库加载文档 ${docId}，版本 ${rows[0].version}`);
     return cache;
   }
 
-  // 创建新文档
+  // 创建新文档（不写缓存：只读查询不应永久占用内存）
   const doc = new Y.Doc();
-  const cache = { doc, version: 0 };
-  docCache.set(docId, cache);
   console.log(`[CRDT] 创建新文档 ${docId}`);
-  return cache;
+  return { doc, version: 0 };
 }
 
 /**
@@ -130,15 +139,15 @@ async function applyUpdate(docId, updateBase64, userId = '', tenantId = '') {
   // 解码增量
   const updateBytes = base64ToUint8Array(updateBase64);
 
-  // 记录更新前的版本号
-  const beforeCount = doc.getUpdateCount();
+  // 记录更新前的状态向量，用于判断本次增量是否真的改变了文档
+  const beforeSv = uint8ArrayToBase64(Y.encodeStateVector(doc));
 
   // 服务端合并：应用增量到文档状态
   Y.applyUpdate(doc, updateBytes);
 
-  const afterCount = doc.getUpdateCount();
-  if (afterCount === beforeCount) {
-    console.warn(`[CRDT] 文档 ${docId} 版本未变（可能是重复更新）`);
+  const afterSv = uint8ArrayToBase64(Y.encodeStateVector(doc));
+  if (afterSv === beforeSv) {
+    console.warn(`[CRDT] 文档 ${docId} 状态未变（可能是重复更新或空增量）`);
   }
 
   // 新版本号
@@ -160,7 +169,7 @@ async function applyUpdate(docId, updateBase64, userId = '', tenantId = '') {
   try {
     await pool.query(`
       INSERT INTO crdt_doc_versions (doc_id, version, state, user_id, tenant_id)
-      VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''))
+      VALUES ($1, $2, $3, NULLIF($4, '')::uuid, NULLIF($5, ''))
       ON CONFLICT (doc_id, version) DO NOTHING
     `, [docId, newVersion, Buffer.from(stateBytes), userId, tenantId]);
   } catch (snapErr) {
@@ -168,9 +177,9 @@ async function applyUpdate(docId, updateBase64, userId = '', tenantId = '') {
   }
 
   // 更新内存缓存
-  docCache.set(docId, { doc, version: newVersion });
+  cacheDoc(docId, { doc, version: newVersion });
 
-  console.log(`[CRDT] 文档 ${docId} 更新到版本 ${newVersion}（内存 ${doc.getUpdateCount()} 次更新）`);
+  console.log(`[CRDT] 文档 ${docId} 更新到版本 ${newVersion}（state 变化: ${afterSv !== beforeSv}）`);
 
   return { docId, version: newVersion };
 }
@@ -379,9 +388,13 @@ app.post('/docs/:docId/rollback', async (req, res) => {
 
     await pool.query(`
       INSERT INTO crdt_doc_versions (doc_id, version, state, user_id, tenant_id)
-      VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''))
+      VALUES ($1, $2, $3, NULLIF($4, '')::uuid, NULLIF($5, ''))
       ON CONFLICT (doc_id, version) DO NOTHING
     `, [docId, newVersion, restored, userId, tenantId]);
+
+    // 失效内存缓存：否则后续 update 会基于回滚前的旧 Y.Doc 合并，
+    // 再次持久化时把回滚结果覆盖回去（回滚被静默撤销）。
+    docCache.delete(docId);
 
     res.json({
       docId,
