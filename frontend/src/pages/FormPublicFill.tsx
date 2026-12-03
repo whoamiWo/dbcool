@@ -76,7 +76,7 @@ export function FormPublicFillPage() {
       <FormRuntimeComponent
         form={formForComponent}
         fields={collectionData?.fields ?? []}
-        onSubmit={(data: Record<string, unknown>) => { submitMutation.mutate(data); }}
+        onSubmit={async (data: Record<string, unknown>) => { await submitMutation.mutateAsync(data); }}
         submitLabel={submitMutation.isPending ? t('formPublic.submitting') : t('formPublic.submit')}
       />
 

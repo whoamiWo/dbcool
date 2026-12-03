@@ -823,8 +823,7 @@ export function NotionStyleEditor({
   // ============================================================
   function renderMarkdownInline(md: string): string {
     if (!md) return '';
-    let html = md
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    let html = md.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
       // `[[slug|text]]` / `[[slug]]` 双向链接（须在普通链接之前处理）
       .replace(/\[\[([^\]|\n]+?)(?:\|([^\]\n]+?))?\]\]/g, (_m, slug: string, text?: string) => {
         const label = (text ?? slug).trim();
@@ -835,9 +834,31 @@ export function NotionStyleEditor({
       .replace(/~~(.+?)~~/g, '<del>$1</del>')
       .replace(/\*(.+?)\*/g, '<em>$1</em>')
       .replace(/`(.+?)`/g, '<code style="background:var(--color-bg-tertiary);padding:0.2em 0.4em;border-radius:3px;font-family:monospace;">$1</code>')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" style="color:var(--color-info);">$1</a>')
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, url: string) => {
+        const safeUrl = sanitizeLinkUrl(url.replace(/&amp;/g, '&'));
+        if (!safeUrl) return label;
+        return `<a href="${escapeHtmlAttr(safeUrl)}" rel="noopener noreferrer nofollow" style="color:var(--color-info);">${label}</a>`;
+      })
       .replace(/\n/g, '<br />');
     return html;
+  }
+
+  function escapeHtmlAttr(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  /** 仅允许明确安全协议与相对地址，阻断 javascript:/data: 等。 */
+  function sanitizeLinkUrl(url: string): string {
+    const trimmed = url.trim();
+    if (!trimmed) return '';
+    if (/^(https?:|mailto:)/i.test(trimmed)) return trimmed;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return '';
+    return trimmed;
   }
 
   // ============================================================

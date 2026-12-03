@@ -30,7 +30,7 @@ function mockResponse(data: unknown, status = 200) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  localStorage.setItem('access_token', 'test-token');
+  localStorage.setItem('nocobase_access_token', 'test-token');
   mockFetch.mockImplementation((url: string) => {
     if (String(url).includes('/collections')) return mockResponse({ data: [{ name: 'users', title: 'Users' }] });
     if (String(url).includes('/row-acl')) return mockResponse({ data: [{ id: 'p1', collection: 'users', principal_type: 'role', principal_id: 'admin', action: 'read', expression: { field: 'owner', op: 'eq', value: 'alice' }, priority: 0, enabled: true, description: '' }] });
@@ -65,6 +65,15 @@ describe('RowAclAdminPage', () => {
     renderPage();
     await waitFor(() => expect(screen.getByText('rowAcl.countItems', { exact: false })).toBeInTheDocument());
     expect(screen.getByText('rowAcl.emptyHint')).toBeInTheDocument();
+  });
+
+  it('请求携带登录写入的访问令牌（令牌键回归）', async () => {
+    renderPage();
+    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
+    const rowAclCall = mockFetch.mock.calls.find(([url]) => String(url).includes('/row-acl'));
+    expect(rowAclCall).toBeDefined();
+    const init = rowAclCall![1] as { headers?: Record<string, string> } | undefined;
+    expect(init?.headers?.Authorization).toBe('Bearer test-token');
   });
 
   it('有策略时渲染表格行', async () => {

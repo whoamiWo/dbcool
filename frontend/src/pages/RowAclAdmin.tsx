@@ -38,7 +38,7 @@ export function RowAclAdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Partial<Policy> | null>(null);
 
-  const token = localStorage.getItem('access_token') || '';
+  const token = localStorage.getItem('nocobase_access_token') || '';
   const authHeaders = { Authorization: `Bearer ${token}` };
 
   async function loadPolicies() {

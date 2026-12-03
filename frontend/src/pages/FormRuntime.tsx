@@ -116,7 +116,7 @@ export function FormRuntimePage() {
         <FormRuntimeComponent
           form={formForComponent}
           fields={collectionData.fields ?? []}
-          onSubmit={(data) => { submitMutation.mutate(data); }}
+          onSubmit={async (data) => { await submitMutation.mutateAsync(data); }}
           submitLabel={submitMutation.isPending ? t('formRuntime.submitting') : t('formRuntime.submit')}
           onTriggerWorkflow={triggerWorkflow}
         />

@@ -118,6 +118,25 @@ describe('AiAssistantPanel', () => {
     expect(await screen.findByText('经过润色的更好表达')).toBeInTheDocument();
   });
 
+  it('AI 答案中的 HTML 按纯文本渲染（XSS 回归）', async () => {
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ answer: '<img src=x onerror=alert(document.domain)>答案' }),
+    });
+
+    const { container } = renderPanel();
+    const expandBtn = await screen.findByRole('button', { name: '展开' });
+    fireEvent.click(expandBtn);
+
+    const questionInput = await screen.findByPlaceholderText('输入您的问题...');
+    fireEvent.change(questionInput, { target: { value: 'xss?' } });
+    fireEvent.click(screen.getByRole('button', { name: '提问' }));
+
+    expect(await screen.findByText(/答案/)).toBeInTheDocument();
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.textContent).toContain('<img src=x onerror=alert(document.domain)>');
+  });
+
   it('网络错误时:显示错误提示', async () => {
     global.fetch = vi.fn().mockRejectedValueOnce(new Error('问答失败'));
 

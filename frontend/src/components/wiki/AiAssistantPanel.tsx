@@ -245,7 +245,10 @@ export function AiAssistantPanel({ pageId, pageTitle, pageContent }: AiAssistant
             </Button>
             {qaAnswer && (
               <Paper sx={{ p: 2, bgcolor: '#fff' }}>
-                <Typography variant="body2" dangerouslySetInnerHTML={{ __html: qaAnswer }} />
+                {/* AI 输出不可信：按纯文本渲染，不注入 HTML */}
+                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                  {qaAnswer}
+                </Typography>
               </Paper>
             )}
           </Box>
