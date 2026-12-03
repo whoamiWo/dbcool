@@ -615,6 +615,13 @@ def restore_backup(backup_id: str, dry_run: bool = False) -> dict[str, Any]:
     if dry_run:
         return _dry_run_restore(backup_path)
 
+    # fail-closed: 恢复会覆盖现有数据，预检不通过时必须拒绝，而不是先覆盖再报错。
+    # （此前预检结果无人消费，损坏/缺核心组件的备份仍会走完破坏性恢复。）
+    precheck = _dry_run_restore(backup_path)
+    if not precheck["all_pass"]:
+        failed = [c["check"] for c in precheck["checks"] if not c["pass"]]
+        raise RuntimeError(f"restore precheck failed, refusing to overwrite data: {failed}")
+
     # PHASE101 T5: 恢复前快照 —— 真恢复前先备份当前库。
     # 恢复会覆盖数据，若备份本身有问题，没有快照就等于双重灾难。
     try:
