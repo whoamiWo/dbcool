@@ -21,7 +21,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
  * PHASE127: CRDT 冲突查询与回滚代理端点。
  *
  * <p>转发至独立 CRDT 服务 (/docs/{docId}/conflicts, /docs/{docId}/rollback),
- * 并在后端做租户隔离校验与审计日志记录。
+ * 并在后端做文档级授权与审计日志记录。
  */
 @RestController
 @Tag(name = "CRDT Conflict", description = "协作编辑冲突检测与解决")
@@ -32,10 +32,13 @@ public class CrdtConflictController {
 
     private final RealtimeService realtimeService;
     private final AuditService auditService;
+    private final CollabDocGuard docGuard;
 
-    public CrdtConflictController(RealtimeService realtimeService, AuditService auditService) {
+    public CrdtConflictController(RealtimeService realtimeService, AuditService auditService,
+                                  CollabDocGuard docGuard) {
         this.realtimeService = realtimeService;
         this.auditService = auditService;
+        this.docGuard = docGuard;
     }
 
     /**
@@ -73,7 +76,10 @@ public class CrdtConflictController {
             return ResponseEntity.badRequest().body(Map.of("code", 400, "message", "Invalid docId"));
         }
 
-        // 调用 CRDT 服务获取版本历史（透传操作者身份，未来可用于权限过滤）
+        // 先校验文档归属与 ACL，再透传操作者身份给 CRDT 服务
+        if (!docGuard.canRead(user.userId(), user.tenantId(), docId)) {
+            return ResponseEntity.status(403).body(Map.of("code", 403, "message", "无权访问该文档"));
+        }
         Map<String, Object> crdtResp = realtimeService.fetchConflicts(
                 docId, since, user.userId(), user.tenantId());
         if (crdtResp == null) {
@@ -136,6 +142,9 @@ public class CrdtConflictController {
         }
 
         // 调用 CRDT 服务回滚（透传操作者身份，用于版本快照归属）
+        if (!docGuard.canWrite(user.userId(), user.tenantId(), docId)) {
+            return ResponseEntity.status(403).body(Map.of("code", 403, "message", "无权修改该文档"));
+        }
         Map<String, Object> crdtResp = realtimeService.rollbackToVersion(
                 docId, targetVersion, user.userId(), user.tenantId());
         if (crdtResp == null) {

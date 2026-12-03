@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,13 +20,42 @@ class RealtimeCollabControllerTest {
 
     private RealtimeService realtimeService;
     private SimpMessagingTemplate messagingTemplate;
+    private CollabDocGuard docGuard;
     private RealtimeCollabController controller;
 
     @BeforeEach
     void setUp() {
         realtimeService = mock(RealtimeService.class);
         messagingTemplate = mock(SimpMessagingTemplate.class);
-        controller = new RealtimeCollabController(realtimeService, messagingTemplate);
+        docGuard = mock(CollabDocGuard.class);
+        when(docGuard.canRead(any(), any(), any())).thenReturn(true);
+        when(docGuard.canWrite(any(), any(), any())).thenReturn(true);
+        controller = new RealtimeCollabController(realtimeService, messagingTemplate, docGuard);
+    }
+
+    @Test
+    void join_guardDenies_doesNotJoinRoom() {
+        UUID userId = UUID.randomUUID();
+        Map<String, Object> attrs = new HashMap<>();
+        attrs.put(StompPrincipal.KEY, new StompPrincipal(userId, "u1", "t1"));
+        when(docGuard.canRead(userId, "t1", "d1")).thenReturn(false);
+
+        controller.join(Map.of("docId", "d1"), attrs);
+
+        verify(realtimeService, never()).joinRoom(any(), any(), any());
+        verify(realtimeService, never()).getDocumentState(any());
+    }
+
+    @Test
+    void update_guardDenies_doesNotApplyUpdate() {
+        UUID userId = UUID.randomUUID();
+        Map<String, Object> attrs = new HashMap<>();
+        attrs.put(StompPrincipal.KEY, new StompPrincipal(userId, "u1", "t1"));
+        when(docGuard.canWrite(userId, "t1", "d1")).thenReturn(false);
+
+        controller.update(Map.of("docId", "d1", "update", "base64data"), attrs);
+
+        verify(realtimeService, never()).applyUpdate(any(), any(), any(), any());
     }
 
     @Test
