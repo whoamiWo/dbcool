@@ -1,6 +1,7 @@
 package com.nocobase.notification;
 
 import com.nocobase.auth.JwtAuthFilter.AuthenticatedUser;
+import com.nocobase.workflow.handler.OutboundUrlGuard;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +26,10 @@ public class WeChatWorkController {
     private static final Logger log = LoggerFactory.getLogger(WeChatWorkController.class);
 
     private final NotificationService notificationService;
+
+    /** 出站策略豁免名单，与工作流/Webhook 共用同一配置。 */
+    @org.springframework.beans.factory.annotation.Value("${app.outbound.allow-private-hosts:}")
+    private String allowPrivateHosts = "";
 
     public WeChatWorkController(NotificationService notificationService) {
         this.notificationService = notificationService;
@@ -84,6 +89,9 @@ public class WeChatWorkController {
     @GetMapping("/ping")
     public ResponseEntity<Map<String, Object>> ping(@RequestParam String webhookUrl) {
         try {
+            // 探活的目标地址由请求参数决定，与管理端既有权限一起仍不足以
+            // 阻止借它探测内网 → 复用统一出站策略（HEAD 同样可探测端口/元数据）。
+            OutboundUrlGuard.ensureAllowed(webhookUrl, allowPrivateHosts);
             java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
                     .connectTimeout(java.time.Duration.ofSeconds(5))
                     .build();
