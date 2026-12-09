@@ -56,7 +56,7 @@ class PluginHotReloaderTest {
         awaitSize(0);
 
         Files.writeString(tempDir.resolve("new.yaml"), "name: new\nversion: 1.0\n");
-        await(() -> registry.isRegistered("new"));
+        await(() -> registry.get("new") != null);
         assertEquals("1.0", registry.get("new").version());
     }
 
