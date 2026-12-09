@@ -64,6 +64,24 @@ describe('WikiPageEditPage', () => {
     });
   });
 
+  it('恶意双链与链接不产生注入节点（XSS 回归）', async () => {
+    vi.mocked(wikiApi.getPageBySlug).mockResolvedValue({
+      data: {
+        id: 'p1',
+        title: '注入测试',
+        slug: 'my-page',
+        content: '[[x"><img src=x onerror=alert(1)>]]\n[bad](javascript:alert(1))',
+        status: 'DRAFT',
+      },
+    } as any);
+    const { container } = renderPage();
+    await screen.findByDisplayValue('注入测试');
+    expect(container.querySelector('img')).toBeNull();
+    const hrefs = Array.from(container.querySelectorAll('a[href]')).map(a => a.getAttribute('href'));
+    expect(hrefs.some(h => h?.startsWith('javascript:'))).toBe(false);
+    expect(container.querySelector('[onerror]')).toBeNull();
+  });
+
   it('保存时缺少标题:显示错误提示', async () => {
     vi.mocked(wikiApi.getPageBySlug).mockResolvedValue({
       data: { id: 'p1', title: '', slug: 'my-page', content: '# Hello', status: 'DRAFT' },

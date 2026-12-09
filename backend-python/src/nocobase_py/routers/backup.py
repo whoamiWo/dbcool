@@ -41,10 +41,17 @@ async def list_backups(user: AuthUser = Depends(get_current_user)) -> dict[str, 
 
 
 @router.post("/{backup_id}/restore")
-async def restore_backup(backup_id: str, user: AuthUser = Depends(get_current_admin_user)) -> dict[str, Any]:
-    """从指定备份恢复（需管理员权限）。"""
+async def restore_backup(
+    backup_id: str,
+    dry_run: bool = False,
+    user: AuthUser = Depends(get_current_admin_user),
+) -> dict[str, Any]:
+    """从指定备份恢复（需管理员权限）。
+
+    dry_run=true 时仅校验备份可解包与完整性，不写任何系统数据。
+    """
     try:
-        result = backup_service.restore_backup(backup_id)
+        result = backup_service.restore_backup(backup_id, dry_run=dry_run)
         return {"code": 0, "message": "restored", "data": result}
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from None

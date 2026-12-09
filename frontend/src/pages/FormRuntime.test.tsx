@@ -231,4 +231,34 @@ describe('FormRuntime: 提交后动作 (submit rules)', () => {
       expect(screen.getByText('formRuntime.submitSuccess')).toBeInTheDocument();
     });
   });
+
+  it('提交接口失败时不执行成功动作（mutateAsync 回归）', async () => {
+    const collection = { fields: [{ name: 'name', type: 'text', label: '姓名' }] };
+
+    (apiClient.get as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({ code: 0, data: formWithSubmitStay })
+      .mockResolvedValueOnce({ code: 0, data: collection });
+    (apiClient.post as ReturnType<typeof vi.fn>).mockRejectedValueOnce({ response: { data: { message: 'boom' } } });
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <FormRuntimePage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Test Form')).toBeInTheDocument();
+    }, { timeout: 5000 });
+
+    fireEvent.change(screen.getByPlaceholderText('姓名'), { target: { value: 'John' } });
+    fireEvent.click(screen.getByRole('button', { name: /submit/i }));
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalled());
+    expect(screen.queryByText('formRuntime.submitSuccess')).toBeNull();
+    expect(screen.getByPlaceholderText('姓名')).toHaveValue('John');
+    alertSpy.mockRestore();
+  });
 });

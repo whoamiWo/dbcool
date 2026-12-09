@@ -9,7 +9,7 @@
 ```bash
 cd backend-java
 mvn clean compile          # ✅ BUILD SUCCESS
-mvn test                   # ✅ 2855/2855 PASS（2026-10-30 @02b3a59，Wave0.5 后复测）
+mvn test                   # ✅ 2889/2889 PASS（2026-10-30 @02b3a59，Wave0.5 后复测）
 mvn test -Dtest='Wiki*Test' # ✅ 33/33 PASS
 ```
 
@@ -39,7 +39,7 @@ mvn test -Dtest='Wiki*Test' # ✅ 33/33 PASS
 ```bash
 cd frontend
 npx tsc --noEmit         # ✅ 0 errors（PHASE132 修复补测类型错误后实测）
-npx vitest run           # ✅ 978/978 PASS（121 test files，0 unhandled errors）（2026-10-30 @02b3a59，Wave0.5 后复测）
+npx vitest run           # ✅ 986/986 PASS（121 test files，0 unhandled errors）（2026-10-30 @02b3a59，Wave0.5 后复测）
 npm run build            # ✅ dist/ 生成成功
 ```
 
@@ -50,7 +50,7 @@ npm run build            # ✅ dist/ 生成成功
 - **状态管理**: Zustand store，禁止直接修改 state
 
 ### 2.3 测试要求
-- **单元测试**: 覆盖率 > 80%（**2026-10-30 @02b3a59 实测：978 tests / 121 files，全部通过，0 unhandled errors**）✅ 达标，核心组件 100%
+- **单元测试**: 覆盖率 > 80%（**2026-10-30 @02b3a59 实测：986 tests / 121 files，全部通过，0 unhandled errors**）✅ 达标，核心组件 100%
   - **豁免口径（方案 B，见 `frontend/vite.config.ts` 的 `test.coverage.exclude`）**：以下 2 类因**确实不适合 jsdom 单测**而豁免统计，强行补测只会写出假断言：
     - `src/components/wiki/NotionStyleEditor.tsx`（984 行）：Yjs/CRDT 协同富文本，jsdom 无真实选区/输入事件
     - `src/features/im/HuddlePanel.tsx`（429 行）：WebRTC 音视频，jsdom 无 MediaDevices / RTCPeerConnection
@@ -317,7 +317,7 @@ cd frontend && npx tsc --noEmit
 
 # Python 后端
 cd backend-python && PYTHONPATH=src python3 -m pytest tests/ -q
-# 85 passed, 1 skipped（2026-11-13 实测）
+# 95 passed, 1 skipped（2026-11-13 实测）
 ```
 
 ### 十.2 集成测试

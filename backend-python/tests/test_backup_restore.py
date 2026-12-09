@@ -267,6 +267,51 @@ class TestBackupRestoreErrors:
         # 验证 sqlite 确实恢复了
         assert (work / "alerts.db").exists(), "SQLite 未恢复"
 
+    def test_precheck_failure_refuses_restore_without_touching_data(self, workspace):
+        """预检不通过必须 fail-closed：拒绝恢复，且不覆盖现有数据。
+
+        修复前 _dry_run_restore 的结果无人消费，缺 manifest / 缺 postgresql dump
+        的损坏备份照样会走完破坏性恢复。
+        """
+        work, backups = workspace
+        _make_db(work / "alerts.db", value="LIVE-DATA-MUST-SURVIVE")
+
+        # 构造损坏备份：只有 sqlite 成员，没有 manifest.json / postgresql dump
+        tar_path = backups / "backup_bad.tar.gz"
+        payload = b"corrupted"
+        with tarfile.open(tar_path, "w:gz") as tar:
+            ti = tarfile.TarInfo(name="sqlite/alerts.db")
+            ti.size = len(payload)
+            ti.mtime = time.time()
+            tar.addfile(ti, io.BytesIO(payload))
+
+        with pytest.raises(RuntimeError, match="restore precheck failed"):
+            backup_service.restore_backup("backup_bad")
+
+        assert _read_db(work / "alerts.db") == "LIVE-DATA-MUST-SURVIVE", (
+            "预检失败后现有数据被覆盖"
+        )
+
+    def test_router_exposes_dry_run(self, workspace, redis_stubbed, postgres_stubbed):
+        """API 必须能触发 dry-run（此前路由写死不带 dry_run，只能真恢复）。"""
+        import asyncio
+
+        from nocobase_py.routers import backup as backup_router
+        from nocobase_py.security import AuthUser
+
+        work, _ = workspace
+        _make_db(work / "alerts.db")
+        created = backup_service.create_backup()
+
+        user = AuthUser(user_id="u1", username="admin", tenant_id="t1")
+        resp = asyncio.run(
+            backup_router.restore_backup(created["backup_id"], dry_run=True, user=user)
+        )
+
+        assert resp["code"] == 0
+        assert resp["data"]["dry_run"] is True
+        assert resp["data"]["all_pass"] is True
+
 
 class TestScheduledBackupFailureAlert:
     """PHASE101 T6: 定时备份失败必须显式告警。"""

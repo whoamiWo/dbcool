@@ -132,4 +132,29 @@ class AttachmentControllerTest {
                 .isInstanceOf(ResponseStatusException.class)
                 .matches(e -> ((ResponseStatusException) e).getStatusCode() == HttpStatus.BAD_REQUEST);
     }
+
+    @Test
+    void preview_svgKey_isNotRenderedAsSvg() {
+        // 上传时 contentType 可伪造成 text/plain 过白名单，文件名仍保留 .svg
+        String key = "tenant_default/" + UUID.randomUUID() + "/evil.svg";
+        when(storage.getObjectBytes(key)).thenReturn(
+                "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        var resp = controller.preview(key);
+
+        assertThat(resp.getHeaders().getContentType().toString()).isEqualTo("application/octet-stream");
+        assertThat(resp.getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
+    }
+
+    @Test
+    void preview_pngBytes_rendersInlinePng() {
+        String key = "tenant_default/" + UUID.randomUUID() + "/photo.png";
+        when(storage.getObjectBytes(key)).thenReturn(new byte[]{(byte) 0x89, 'P', 'N', 'G', 0, 0, 0, 0});
+
+        var resp = controller.preview(key);
+
+        assertThat(resp.getHeaders().getContentType().toString()).isEqualTo("image/png");
+        assertThat(resp.getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
+    }
 }

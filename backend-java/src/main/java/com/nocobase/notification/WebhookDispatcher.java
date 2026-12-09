@@ -4,11 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
+import com.nocobase.workflow.handler.OutboundHttpClients;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.RestTemplate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -26,10 +28,15 @@ import java.util.Map;
 @Component
 public class WebhookDispatcher implements NotificationDispatcher {
     private static final Logger log = LoggerFactory.getLogger(WebhookDispatcher.class);
-    private final HttpClient http = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(5))
-            .build();
+    private RestTemplate http = OutboundHttpClients.restTemplate("");
     private final ObjectMapper mapper = new ObjectMapper();
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureOutboundHttp(
+            @org.springframework.beans.factory.annotation.Value("${app.outbound.allow-private-hosts:}")
+            String allowPrivateHosts) {
+        this.http = OutboundHttpClients.restTemplate(allowPrivateHosts);
+    }
 
     @Override
     public NotificationChannelEntity.Type supportedType() {
@@ -63,26 +70,25 @@ public class WebhookDispatcher implements NotificationDispatcher {
         }
 
         try {
-            HttpRequest.Builder rb = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .timeout(Duration.ofSeconds(timeoutSec))
-                    .header("Content-Type", "application/json")
-                    .header("User-Agent", "nocobase-notifier/1.0");
+            HttpHeaders headers = new HttpHeaders();
+            headers.set("Content-Type", "application/json");
+            headers.set("User-Agent", "nocobase-notifier/1.0");
             @SuppressWarnings("unchecked")
-            Map<String, String> headers = (Map<String, String>) cfg.get("headers");
-            if (headers != null) {
-                headers.forEach(rb::header);
+            Map<String, String> custom = (Map<String, String>) cfg.get("headers");
+            if (custom != null) {
+                custom.forEach(headers::set);
             }
-            HttpRequest.BodyPublisher pub = HttpRequest.BodyPublishers.ofString(json);
-            HttpRequest req = "PUT".equals(method)
-                    ? rb.PUT(pub).build()
-                    : rb.POST(pub).build();
-            HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
-            int sc = resp.statusCode();
+            HttpEntity<String> entity = new HttpEntity<>(json, headers);
+            HttpMethod httpMethod = "PUT".equals(method) ? HttpMethod.PUT : HttpMethod.POST;
+            ResponseEntity<String> resp = http.exchange(url, httpMethod, entity, String.class);
+            int sc = resp.getStatusCode().value();
             if (sc >= 200 && sc < 300) {
                 return SendResult.ok("HTTP " + sc);
             }
-            return SendResult.error("HTTP " + sc + ": " + truncate(resp.body(), 200));
+            return SendResult.error("HTTP " + sc + ": " + truncate(resp.getBody(), 200));
+        } catch (HttpStatusCodeException e) {
+            int sc = e.getStatusCode().value();
+            return SendResult.error("HTTP " + sc + ": " + truncate(e.getResponseBodyAsString(), 200));
         } catch (Exception e) {
             log.warn("webhook send failed url={} err={}", url, e.getMessage());
             return SendResult.error(e.getClass().getSimpleName() + ": " + e.getMessage());

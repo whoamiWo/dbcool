@@ -39,7 +39,7 @@ export function NotificationChannelsPage() {
   const [editing, setEditing] = useState<Partial<Channel> | null>(null);
   const [testResult, setTestResult] = useState<{ ok: boolean; detail: string } | null>(null);
 
-  const token = localStorage.getItem('access_token') || '';
+  const token = localStorage.getItem('nocobase_access_token') || '';
   const authHeaders = { Authorization: `Bearer ${token}` };
 
   async function loadChannels() {

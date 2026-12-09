@@ -109,7 +109,7 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
                 String provider = inboundMatcher.group(1);
                 limit = properties.getInbound().getLimit();
                 windowSeconds = properties.getInbound().getWindowSeconds();
-                key = "inbound:" + request.getRemoteAddr() + ":" + provider;
+                key = "inbound:" + clientIp(request) + ":" + provider;
             } else {
                 filterChain.doFilter(request, response);
                 return;
@@ -129,12 +129,45 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
     }
 
     private String buildKey(HttpServletRequest request, String path) {
-        String ip = request.getRemoteAddr();
+        String ip = clientIp(request);
         String userId = extractUserId(request);
         if (userId != null && !userId.isBlank()) {
             return "user:" + userId + ":" + path;
         }
         return "ip:" + ip + ":" + path;
+    }
+
+    /**
+     * 解析限流用的客户端 IP。
+     *
+     * <p>生产部署经 nginx 反代（compose 的 Java 端口只绑 127.0.0.1），
+     * {@code getRemoteAddr()} 恒为 nginx 容器 IP：登录限流 5 次/300s 就会对
+     * 所有人共享 —— 一个攻击者 5 次失败把全体用户锁在门外。
+     *
+     * <p>当且仅当对端地址是私网/回环（即确实走了内部反代）时，取
+     * {@code X-Forwarded-For} 的<b>最后一个</b>条目 —— nginx 使用
+     * {@code $proxy_add_x_forwarded_for} 把真实客户端追加在末尾，前面的条目
+     * 是客户端可伪造的。直连请求不信任该头，防伪造。
+     */
+    static String clientIp(HttpServletRequest request) {
+        String remote = request.getRemoteAddr();
+        String xff = request.getHeader("X-Forwarded-For");
+        if (xff == null || xff.isBlank() || !isInternalProxy(remote)) {
+            return remote;
+        }
+        String[] hops = xff.split(",");
+        String last = hops[hops.length - 1].trim();
+        return last.isEmpty() ? remote : last;
+    }
+
+    private static boolean isInternalProxy(String ip) {
+        if (ip == null || ip.isBlank()) {
+            return false;
+        }
+        return "127.0.0.1".equals(ip) || "::1".equals(ip) || "localhost".equals(ip)
+                || ip.startsWith("10.") || ip.startsWith("192.168.")
+                || ip.startsWith("169.254.")
+                || ip.matches("^172\\.(1[6-9]|2[0-9]|3[01])\\..*");
     }
 
     private String extractUserId(HttpServletRequest request) {

@@ -31,7 +31,7 @@ export function DataSourcesPage() {
   const [syncing, setSyncing] = useState<string | null>(null);
   const [syncResult, setSyncResult] = useState<{ id: string; ok: boolean; msg: string } | null>(null);
 
-  const token = localStorage.getItem('access_token') || '';
+  const token = localStorage.getItem('nocobase_access_token') || '';
   const authHeaders = { Authorization: `Bearer ${token}` };
 
   async function loadSources() {

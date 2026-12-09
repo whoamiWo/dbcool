@@ -96,7 +96,7 @@ export function BillingPage() {
   /** 后端 billing.enabled=false（默认）时 /api/billing/* 全部 404 */
   const [disabled, setDisabled] = useState(false);
 
-  const token = localStorage.getItem('access_token') || '';
+  const token = localStorage.getItem('nocobase_access_token') || '';
 
   const call = useCallback(async (path: string, init?: RequestInit) => {
     const r = await fetch(path, {

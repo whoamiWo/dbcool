@@ -4,9 +4,10 @@ import logging
 import time
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel
 
+from nocobase_py.security import get_current_user
 from nocobase_py.services.alert_store import get_store
 
 logger = logging.getLogger("nocobase_py.alerts")
@@ -140,8 +141,12 @@ def _forward_alert_with_retry(pusher, event: dict, max_attempts: int = 3) -> Non
 
 
 @router.get("/list")
-async def list_alerts(limit: int = 50):
-    """列出最近告警（用于调试/前端展示）。"""
+async def list_alerts(limit: int = 50, _=Depends(get_current_user)):
+    """列出最近告警（用于调试/前端展示）。
+
+    告警正文含服务名、错误摘要与用户标识，此前无认证即可读取。
+    ``/webhook`` 保持开放（AlertManager 回调，由网络边界约束）。
+    """
     store = get_store()
     rows = store.iter_alerts(limit=limit)
     return {"total": len(rows), "alerts": rows}

@@ -7,6 +7,23 @@ interface SearchResultsProps {
   onMessageClick?: (messageId: string, channelId: string) => void;
 }
 
+const MARK_STYLE: React.CSSProperties = {
+  background: 'var(--color-warning)',
+  color: 'var(--color-warning)',
+};
+
+function renderHighlight(content: string, keyword: string): React.ReactNode {
+  const k = keyword.trim();
+  if (!k) return content;
+  const pattern = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const parts = content.split(new RegExp(`(${pattern})`, 'gi'));
+  return parts.map((part, i) =>
+    part.toLowerCase() === k.toLowerCase()
+      ? <mark key={i} style={MARK_STYLE}>{part}</mark>
+      : part,
+  );
+}
+
 export function SearchResults({ keyword, limit = 20, onMessageClick }: SearchResultsProps) {
   const [results, setResults] = useState<MessagePage | null>(null);
   const [loading, setLoading] = useState(false);
@@ -68,9 +85,6 @@ export function SearchResults({ keyword, limit = 20, onMessageClick }: SearchRes
             {results.has_more && '（还有更多）'}
           </div>
           {results.messages.map((msg) => {
-            const highlight = keyword
-              ? msg.content.replace(new RegExp(keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), (m) => `<mark style="background:var(--color-warning);color:var(--color-warning)">${m}</mark>`)
-              : msg.content;
             return (
               <div role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
                 key={msg.id}
@@ -88,10 +102,9 @@ export function SearchResults({ keyword, limit = 20, onMessageClick }: SearchRes
                 <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginBottom: 4 }}>
                   频道：{msg.channelId.slice(-6)} · {new Date(msg.createdAt).toLocaleString('zh-CN')}
                 </div>
-                <div
-                  style={{ fontSize: 13, color: 'var(--color-text-primary)' }}
-                  dangerouslySetInnerHTML={{ __html: highlight }}
-                />
+                <div style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
+                  {renderHighlight(msg.content, keyword)}
+                </div>
               </div>
             );
           })}

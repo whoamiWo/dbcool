@@ -1,7 +1,7 @@
 /**
  * PHASE 4.2 覆盖率补测：features/im/SearchResults.tsx
  * 覆盖：空关键词短路、搜索成功（含高亮）、失败、空结果、点击回调、limit 透传、has_more。
- * 注意：命中内容经 dangerouslySetInnerHTML 注入 <mark>，文本被拆多节点，
+ * 注意：命中内容按 React 节点渲染高亮 <mark>，文本被拆多节点，
  * 故断言用 container.textContent 而非 getByText 精确匹配。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -113,5 +113,21 @@ describe('SearchResults', () => {
     resolveFn(page([]));
     await Promise.resolve();
     expect(true).toBe(true);
+  });
+
+  it('消息内容中的 HTML 不作为标签渲染（存储型 XSS 回归）', async () => {
+    const payload = '<img src=x onerror=alert(document.domain)> hello';
+    mockedSearch.mockResolvedValue(page([msg('m1', 'c1', payload)]));
+    const { container } = render(<SearchResults keyword="hello" />);
+    await waitFor(() => expect(screen.getByText(/共 1 条结果/)).toBeInTheDocument());
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.textContent).toContain('<img src=x onerror=alert(document.domain)>');
+  });
+
+  it('同一关键词多次出现全部高亮', async () => {
+    mockedSearch.mockResolvedValue(page([msg('m1', 'c1', 'abc abc ABC')]));
+    const { container } = render(<SearchResults keyword="abc" />);
+    await waitFor(() => expect(screen.getByText(/共 1 条结果/)).toBeInTheDocument());
+    expect(container.querySelectorAll('mark')).toHaveLength(3);
   });
 });

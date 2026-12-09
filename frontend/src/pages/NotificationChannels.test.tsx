@@ -64,8 +64,19 @@ describe('NotificationChannelsPage', () => {
     expect(urls).toMatch(/notification-channels/);
   });
 
-  it('加载失败:显示错误消息', async () => {
-    fetchMock.mockRejectedValue(new Error('network down'));
+  it('请求携带登录写入的访问令牌（令牌键回归）', async () => {
+    localStorage.setItem('nocobase_access_token', 'jwt-abc');
+    fetchMock.mockImplementation(() =>
+      Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ data: [] }) }),
+    );
+
+    wrap();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const init = fetchMock.mock.calls[0][1] as { headers?: Record<string, string> } | undefined;
+    expect(init?.headers?.Authorization).toBe('Bearer jwt-abc');
+  });
+
+  it('加载失败:显示错误消息', async () => {    fetchMock.mockRejectedValue(new Error('network down'));
 
     wrap();
 

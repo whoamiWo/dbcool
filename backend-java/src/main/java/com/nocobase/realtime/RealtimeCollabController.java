@@ -20,6 +20,10 @@ import java.util.UUID;
  *
  * <p><b>订阅</b>:客户端订阅 {@code /topic/t-<tenantId>.collab.<docId>},
  * 租户隔离由 {@code TenantSubscriptionInterceptor} 在订阅时校验。
+ *
+ * <p><b>文档授权</b>:订阅租户段只能约束广播 channel，约束不了 docId 本身。
+ * join / update 前一律经 {@link CollabDocGuard} 校验页面归属与 wiki_page ACL，
+ * 否则任意登录用户可用他人的页面 id 读取全文或覆盖内容。
  */
 @Controller
 public class RealtimeCollabController {
@@ -28,10 +32,14 @@ public class RealtimeCollabController {
 
     private final RealtimeService realtimeService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final CollabDocGuard docGuard;
 
-    public RealtimeCollabController(RealtimeService realtimeService, SimpMessagingTemplate messagingTemplate) {
+    public RealtimeCollabController(RealtimeService realtimeService,
+                                    SimpMessagingTemplate messagingTemplate,
+                                    CollabDocGuard docGuard) {
         this.realtimeService = realtimeService;
         this.messagingTemplate = messagingTemplate;
+        this.docGuard = docGuard;
     }
 
     /** 加入文档协作房间:body = {docId} */
@@ -42,6 +50,7 @@ public class RealtimeCollabController {
         if (p == null) return;
         String docId = str(body.get("docId"));
         if (docId == null) return;
+        if (!docGuard.canRead(p.userId(), p.tenantId(), docId)) return;
         realtimeService.joinRoom(docId, p.userId(), String.valueOf(attrs.get("sessionId")));
 
         // P2-5: 获取服务端文档初始状态，广播给新成员
@@ -99,6 +108,7 @@ public class RealtimeCollabController {
         String docId = str(body.get("docId"));
         String updateBase64 = str(body.get("update"));
         if (docId == null || updateBase64 == null) return;
+        if (!docGuard.canWrite(p.userId(), p.tenantId(), docId)) return;
         long version = realtimeService.applyUpdate(docId, p.tenantId(), p.userId(), updateBase64);
         log.debug("[Realtime] doc={} update v{} from user={}", docId, version, p.userId());
     }
