@@ -8,17 +8,19 @@ import com.nocobase.automation.repository.AutomationRuleRepository;
 import com.nocobase.meta.CollectionService;
 import com.nocobase.notification.NotificationService;
 import com.nocobase.notification.WebhookDispatcher;
+import com.nocobase.workflow.handler.OutboundHttpClients;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.UUID;
@@ -61,7 +63,10 @@ public class AutomationRuleService {
     private final NotificationService notificationService;
     private final WebhookDispatcher webhookDispatcher;
     private final ObjectMapper objectMapper;
+    private RestTemplate restTemplate;
 
+    /** 生产/单测通用构造：默认使用严格出站策略的客户端。 */
+    @org.springframework.beans.factory.annotation.Autowired
     public AutomationRuleService(
             AutomationRuleRepository ruleRepository,
             AutomationExecutionRepository executionRepository,
@@ -70,12 +75,35 @@ public class AutomationRuleService {
             WebhookDispatcher webhookDispatcher,
             ObjectMapper objectMapper
     ) {
+        this(ruleRepository, executionRepository, collectionService, notificationService,
+                webhookDispatcher, objectMapper, OutboundHttpClients.restTemplate(""));
+    }
+
+    /** 单测可注入自定义 RestTemplate；生产环境由 configureOutboundHttp 按统一策略重建。 */
+    public AutomationRuleService(
+            AutomationRuleRepository ruleRepository,
+            AutomationExecutionRepository executionRepository,
+            CollectionService collectionService,
+            NotificationService notificationService,
+            WebhookDispatcher webhookDispatcher,
+            ObjectMapper objectMapper,
+            RestTemplate restTemplate
+    ) {
         this.ruleRepository = ruleRepository;
         this.executionRepository = executionRepository;
         this.collectionService = collectionService;
         this.notificationService = notificationService;
         this.webhookDispatcher = webhookDispatcher;
         this.objectMapper = objectMapper;
+        this.restTemplate = restTemplate;
+    }
+
+    /** 生产环境按统一出站策略重建客户端；单测注入的 mock 不会被覆盖。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureOutboundHttp(
+            @org.springframework.beans.factory.annotation.Value("${app.outbound.allow-private-hosts:}")
+            String allowPrivateHosts) {
+        this.restTemplate = OutboundHttpClients.restTemplate(allowPrivateHosts);
     }
 
     /**
@@ -392,18 +420,12 @@ public class AutomationRuleService {
     private void sendWebhookDirect(String url, Map<String, Object> data) throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         String json = mapper.writeValueAsString(data);
-        HttpClient http = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(5))
-                .build();
-        HttpRequest req = HttpRequest.newBuilder()
-                .uri(java.net.URI.create(url))
-                .timeout(Duration.ofSeconds(10))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json))
-                .build();
-        HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
-        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            throw new RuntimeException("webhook failed: HTTP " + resp.statusCode());
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("Content-Type", "application/json");
+        ResponseEntity<String> resp = restTemplate.exchange(
+                url, HttpMethod.POST, new HttpEntity<>(json, headers), String.class);
+        if (resp.getStatusCode().value() < 200 || resp.getStatusCode().value() >= 300) {
+            throw new RuntimeException("webhook failed: HTTP " + resp.getStatusCode().value());
         }
     }
 

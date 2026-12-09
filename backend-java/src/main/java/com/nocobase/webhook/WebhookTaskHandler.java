@@ -27,11 +27,18 @@ import org.springframework.web.client.RestTemplate;
 public class WebhookTaskHandler implements AsyncTaskHandler {
 
     private static final Logger log = LoggerFactory.getLogger(WebhookTaskHandler.class);
-    private final RestTemplate restTemplate = new RestTemplate();
+    private RestTemplate restTemplate = com.nocobase.workflow.handler.OutboundHttpClients.restTemplate("");
     private final ObjectMapper objectMapper = new ObjectMapper();
     /** 出站目标校验的私网豁免列表，与其他出站调用共用同一配置项。 */
-    @org.springframework.beans.factory.annotation.Value("${app.outbound.allow-private-hosts:}")
     private String allowPrivateHosts = "";
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureOutboundHttp(
+            @org.springframework.beans.factory.annotation.Value("${app.outbound.allow-private-hosts:}")
+            String allowPrivateHosts) {
+        this.allowPrivateHosts = allowPrivateHosts;
+        this.restTemplate = com.nocobase.workflow.handler.OutboundHttpClients.restTemplate(allowPrivateHosts);
+    }
 
     @Override
     public void handle(AsyncTask task) {

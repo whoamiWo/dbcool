@@ -4,38 +4,38 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
-import java.net.ConnectException;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestTemplate;
 
 /**
- * WebhookDispatcher 单测(Week 30).
+ * WebhookDispatcher 单测(Week 30)。
  * 测 POST/PUT、自定义 headers、HMAC 签名、timeout、2xx/3xx/4xx/5xx。
  */
 class WebhookDispatcherTest {
 
     private WebhookDispatcher dispatcher;
-    @SuppressWarnings("rawtypes")
-    private HttpClient mockHttp;
-    @SuppressWarnings("rawtypes")
-    private HttpResponse mockResp;
+    private RestTemplate mockHttp;
 
     @BeforeEach
     void setUp() throws Exception {
         dispatcher = new WebhookDispatcher();
-        mockHttp = mock(HttpClient.class);
-        mockResp = mock(HttpResponse.class);
+        mockHttp = mock(RestTemplate.class);
         Field f = WebhookDispatcher.class.getDeclaredField("http");
         f.setAccessible(true);
         f.set(dispatcher, mockHttp);
@@ -52,6 +52,13 @@ class WebhookDispatcherTest {
         return c;
     }
 
+    @SuppressWarnings("unchecked")
+    private void stubResponse(int status, String body) {
+        when(mockHttp.exchange(anyString(), any(HttpMethod.class), any(HttpEntity.class),
+                eq(String.class)))
+                .thenReturn(new ResponseEntity<>(body, HttpStatus.valueOf(status)));
+    }
+
     @Test
     void supportedType_isWebhook() {
         assertEquals(NotificationChannelEntity.Type.WEBHOOK, dispatcher.supportedType());
@@ -66,11 +73,9 @@ class WebhookDispatcherTest {
     }
 
     @Test
-    void send_postSuccess_returnsOk() throws Exception {
+    void send_postSuccess_returnsOk() {
         NotificationChannelEntity c = channelWithConfig(Map.of("url", "https://example.com/hook"));
-        doReturn(200).when(mockResp).statusCode();
-        doReturn("").when(mockResp).body();
-        doReturn(mockResp).when(mockHttp).send(any(HttpRequest.class), any());
+        stubResponse(200, "");
 
         NotificationDispatcher.SendResult r = dispatcher.send(c, null,
                 Map.of("title", "T", "body", "B"));
@@ -78,75 +83,70 @@ class WebhookDispatcherTest {
         assertTrue(r.success());
         assertEquals("HTTP 200", r.detail());
 
-        // 默认是 POST
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<HttpRequest> cap = ArgumentCaptor.forClass(HttpRequest.class);
-        org.mockito.Mockito.verify(mockHttp).send(cap.capture(), any());
-        assertEquals("POST", cap.getValue().method());
+        ArgumentCaptor<HttpMethod> method = ArgumentCaptor.forClass(HttpMethod.class);
+        verify(mockHttp).exchange(anyString(), method.capture(), any(HttpEntity.class),
+                eq(String.class));
+        assertEquals(HttpMethod.POST, method.getValue());
     }
 
     @Test
-    void send_putMethod_buildsPutRequest() throws Exception {
+    void send_putMethod_buildsPutRequest() {
         NotificationChannelEntity c = channelWithConfig(Map.of(
                 "url", "https://example.com/hook", "method", "PUT"));
-        doReturn(200).when(mockResp).statusCode();
-        doReturn("").when(mockResp).body();
-        doReturn(mockResp).when(mockHttp).send(any(HttpRequest.class), any());
+        stubResponse(200, "");
 
         dispatcher.send(c, null, Map.of("title", "T", "body", "B"));
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<HttpRequest> cap = ArgumentCaptor.forClass(HttpRequest.class);
-        org.mockito.Mockito.verify(mockHttp).send(cap.capture(), any());
-        assertEquals("PUT", cap.getValue().method());
+        ArgumentCaptor<HttpMethod> method = ArgumentCaptor.forClass(HttpMethod.class);
+        verify(mockHttp).exchange(anyString(), method.capture(), any(HttpEntity.class),
+                eq(String.class));
+        assertEquals(HttpMethod.PUT, method.getValue());
     }
 
     @Test
-    void send_customHeaders_appliedToRequest() throws Exception {
+    void send_customHeaders_appliedToRequest() {
         NotificationChannelEntity c = channelWithConfig(Map.of(
                 "url", "https://example.com/hook",
                 "headers", Map.of("X-Auth", "TOK123", "X-Custom", "v1")));
-        doReturn(200).when(mockResp).statusCode();
-        doReturn("").when(mockResp).body();
-        doReturn(mockResp).when(mockHttp).send(any(HttpRequest.class), any());
+        stubResponse(200, "");
 
         dispatcher.send(c, null, Map.of("title", "T", "body", "B"));
 
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<HttpRequest> cap = ArgumentCaptor.forClass(HttpRequest.class);
-        org.mockito.Mockito.verify(mockHttp).send(cap.capture(), any());
-        assertEquals("TOK123", cap.getValue().headers().firstValue("X-Auth").orElse(null));
-        assertEquals("v1", cap.getValue().headers().firstValue("X-Custom").orElse(null));
-        // 默认还有 Content-Type 和 User-Agent
-        assertTrue(cap.getValue().headers().firstValue("Content-Type").isPresent());
+        ArgumentCaptor<HttpEntity<String>> entity = ArgumentCaptor.forClass(HttpEntity.class);
+        verify(mockHttp).exchange(anyString(), any(HttpMethod.class), entity.capture(),
+                eq(String.class));
+        assertEquals("TOK123", entity.getValue().getHeaders().getFirst("X-Auth"));
+        assertEquals("v1", entity.getValue().getHeaders().getFirst("X-Custom"));
+        assertEquals("application/json",
+                entity.getValue().getHeaders().getFirst("Content-Type"));
         assertEquals("nocobase-notifier/1.0",
-                cap.getValue().headers().firstValue("User-Agent").orElse(null));
+                entity.getValue().getHeaders().getFirst("User-Agent"));
     }
 
     @Test
-    void send_payloadData_isIncludedInBody() throws Exception {
+    void send_payloadData_isIncludedInBody() {
         NotificationChannelEntity c = channelWithConfig(Map.of("url", "https://example.com/hook"));
-        doReturn(200).when(mockResp).statusCode();
-        doReturn("").when(mockResp).body();
-        doReturn(mockResp).when(mockHttp).send(any(HttpRequest.class), any());
+        stubResponse(200, "");
 
         dispatcher.send(c, null, Map.of(
                 "title", "T", "body", "B",
                 "data", Map.of("order_id", "ORD-001", "amount", 100)));
 
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<HttpRequest> cap = ArgumentCaptor.forClass(HttpRequest.class);
-        org.mockito.Mockito.verify(mockHttp).send(cap.capture(), any());
-        String body = cap.getValue().bodyPublisher().get().toString();
-        // HttpRequest.BodyPublishers.ofString 不直接 toString 出内容,但我们验证有 publisher
-        assertTrue(cap.getValue().bodyPublisher().isPresent());
+        ArgumentCaptor<HttpEntity<String>> entity = ArgumentCaptor.forClass(HttpEntity.class);
+        verify(mockHttp).exchange(anyString(), any(HttpMethod.class), entity.capture(),
+                eq(String.class));
+        assertTrue(entity.getValue().getBody().contains("ORD-001"));
+        assertTrue(entity.getValue().getBody().contains("100"));
     }
 
     @Test
-    void send_httpThrows_returnsError() throws Exception {
+    void send_httpThrows_returnsError() {
         NotificationChannelEntity c = channelWithConfig(Map.of("url", "https://example.com/hook"));
-        doThrow(new ConnectException("refused"))
-                .when(mockHttp).send(any(HttpRequest.class), any());
+        when(mockHttp.exchange(anyString(), any(HttpMethod.class), any(HttpEntity.class),
+                eq(String.class)))
+                .thenThrow(new ResourceAccessException("ConnectException: refused"));
 
         NotificationDispatcher.SendResult r = dispatcher.send(c, null,
                 Map.of("title", "T", "body", "B"));
@@ -155,11 +155,9 @@ class WebhookDispatcherTest {
     }
 
     @Test
-    void send_http5xx_returnsError() throws Exception {
+    void send_http5xx_returnsError() {
         NotificationChannelEntity c = channelWithConfig(Map.of("url", "https://example.com/hook"));
-        doReturn(500).when(mockResp).statusCode();
-        doReturn("server error").when(mockResp).body();
-        doReturn(mockResp).when(mockHttp).send(any(HttpRequest.class), any());
+        stubResponse(500, "server error");
 
         NotificationDispatcher.SendResult r = dispatcher.send(c, null,
                 Map.of("title", "T", "body", "B"));
@@ -168,11 +166,9 @@ class WebhookDispatcherTest {
     }
 
     @Test
-    void send_http2xx_returnsOk() throws Exception {
+    void send_http2xx_returnsOk() {
         NotificationChannelEntity c = channelWithConfig(Map.of("url", "https://example.com/hook"));
-        doReturn(204).when(mockResp).statusCode();
-        doReturn("").when(mockResp).body();
-        doReturn(mockResp).when(mockHttp).send(any(HttpRequest.class), any());
+        stubResponse(204, "");
 
         NotificationDispatcher.SendResult r = dispatcher.send(c, null,
                 Map.of("title", "T", "body", "B"));
@@ -181,12 +177,10 @@ class WebhookDispatcherTest {
     }
 
     @Test
-    void send_recipientUsedWhenUrlMissing() throws Exception {
+    void send_recipientUsedWhenUrlMissing() {
         // cfg 没 url,fallback 到参数 recipient
         NotificationChannelEntity c = channelWithConfig(Map.of());
-        doReturn(200).when(mockResp).statusCode();
-        doReturn("").when(mockResp).body();
-        doReturn(mockResp).when(mockHttp).send(any(HttpRequest.class), any());
+        stubResponse(200, "");
 
         NotificationDispatcher.SendResult r = dispatcher.send(c,
                 "https://example.com/from-recipient",

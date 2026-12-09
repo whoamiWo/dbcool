@@ -66,6 +66,11 @@ class WorkflowEngineTest {
         Field f = WorkflowEngine.class.getDeclaredField("restTemplate");
         f.setAccessible(true);
         f.set(engine, restTemplate);
+
+        // 测试目标域名不可解析，加入豁免名单，避免 fail-closed DNS 校验阻断 mock 调用。
+        Field allow = WorkflowEngine.class.getDeclaredField("allowPrivateHosts");
+        allow.setAccessible(true);
+        allow.set(engine, "x.example,bad.example");
     }
 
     private WorkflowInstanceEntity instance(String triggerJson) {

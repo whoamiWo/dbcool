@@ -1,6 +1,7 @@
 package com.nocobase.config;
 
 import com.nocobase.auth.JwtService;
+import com.nocobase.realtime.CollabDocGuard;
 import com.nocobase.realtime.StompDestinations;
 import com.nocobase.realtime.StompHandshakeInterceptor;
 import com.nocobase.realtime.TenantSubscriptionInterceptor;
@@ -31,10 +32,13 @@ public class ImWebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final JwtService jwtService;
     private final SecurityConfig securityConfig;
+    private final CollabDocGuard docGuard;
 
-    public ImWebSocketConfig(JwtService jwtService, SecurityConfig securityConfig) {
+    public ImWebSocketConfig(JwtService jwtService, SecurityConfig securityConfig,
+                             CollabDocGuard docGuard) {
         this.jwtService = jwtService;
         this.securityConfig = securityConfig;
+        this.docGuard = docGuard;
     }
 
     @Override
@@ -55,6 +59,6 @@ public class ImWebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
-        registration.interceptors(new TenantSubscriptionInterceptor());
+        registration.interceptors(new TenantSubscriptionInterceptor(docGuard));
     }
 }

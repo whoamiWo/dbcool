@@ -1,10 +1,14 @@
 package com.nocobase.notification;
 
 import com.nocobase.auth.JwtAuthFilter.AuthenticatedUser;
+import com.nocobase.workflow.handler.OutboundHttpClients;
 import com.nocobase.workflow.handler.OutboundUrlGuard;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.RestTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -28,11 +32,19 @@ public class WeChatWorkController {
     private final NotificationService notificationService;
 
     /** 出站策略豁免名单，与工作流/Webhook 共用同一配置。 */
-    @org.springframework.beans.factory.annotation.Value("${app.outbound.allow-private-hosts:}")
     private String allowPrivateHosts = "";
+    private RestTemplate restTemplate = OutboundHttpClients.restTemplate("");
 
     public WeChatWorkController(NotificationService notificationService) {
         this.notificationService = notificationService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureOutboundHttp(
+            @org.springframework.beans.factory.annotation.Value("${app.outbound.allow-private-hosts:}")
+            String allowPrivateHosts) {
+        this.allowPrivateHosts = allowPrivateHosts;
+        this.restTemplate = OutboundHttpClients.restTemplate(allowPrivateHosts);
     }
 
 /**
@@ -92,19 +104,11 @@ public class WeChatWorkController {
             // 探活的目标地址由请求参数决定，与管理端既有权限一起仍不足以
             // 阻止借它探测内网 → 复用统一出站策略（HEAD 同样可探测端口/元数据）。
             OutboundUrlGuard.ensureAllowed(webhookUrl, allowPrivateHosts);
-            java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
-                    .connectTimeout(java.time.Duration.ofSeconds(5))
-                    .build();
-            java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder()
-                    .uri(java.net.URI.create(webhookUrl))
-                    .timeout(java.time.Duration.ofSeconds(5))
-                    .HEAD()
-                    .build();
-            java.net.http.HttpResponse<Void> resp = client.send(req,
-                    java.net.http.HttpResponse.BodyHandlers.discarding());
+            ResponseEntity<Void> resp = restTemplate.exchange(
+                    webhookUrl, HttpMethod.HEAD, HttpEntity.EMPTY, Void.class);
             return ResponseEntity.ok(Map.of(
                     "code", 0, "message", "reachable",
-                    "data", Map.of("status", resp.statusCode())));
+                    "data", Map.of("status", resp.getStatusCode().value())));
         } catch (Exception e) {
             return ResponseEntity.ok(Map.of(
                     "code", 0, "message", "unreachable",

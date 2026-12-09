@@ -2,22 +2,25 @@ package com.nocobase.notification;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.net.ConnectException;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.util.Map;
 import java.util.UUID;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestTemplate;
 
 /**
  * Notification 覆盖率提升测试 (PHASE104)。
@@ -46,16 +49,14 @@ class NotificationCoverageBoostTest {
     @Test
     void wecom_send_markdownMessage_sendsCorrectPayload() throws Exception {
         WeComDispatcher dispatcher = new WeComDispatcher();
-        HttpClient mockHttp = mock(HttpClient.class);
-        HttpResponse<?> mockResp = mock(HttpResponse.class);
+        RestTemplate mockHttp = mock(RestTemplate.class);
 
         Field f = WeComDispatcher.class.getDeclaredField("http");
         f.setAccessible(true);
         f.set(dispatcher, mockHttp);
 
-        doReturn(200).when(mockResp).statusCode();
-        doReturn("{\"errcode\":0}").when(mockResp).body();
-        doReturn(mockResp).when(mockHttp).send(any(HttpRequest.class), any());
+        when(mockHttp.exchange(anyString(), any(HttpMethod.class), any(HttpEntity.class),
+                eq(String.class))).thenReturn(new ResponseEntity<>("{\"errcode\":0}", HttpStatus.OK));
 
         NotificationChannelEntity c = new NotificationChannelEntity();
         c.setId(UUID.randomUUID());
@@ -70,25 +71,23 @@ class NotificationCoverageBoostTest {
 
         assertTrue(r.success());
 
-        ArgumentCaptor<HttpRequest> cap = ArgumentCaptor.forClass(HttpRequest.class);
-        org.mockito.Mockito.verify(mockHttp).send(cap.capture(), any());
-        HttpRequest req = cap.getValue();
-        assertTrue(req.uri().toString().contains("key=ABC"));
+        ArgumentCaptor<String> url = ArgumentCaptor.forClass(String.class);
+        verify(mockHttp).exchange(url.capture(), any(HttpMethod.class), any(HttpEntity.class),
+                eq(String.class));
+        assertTrue(url.getValue().contains("key=ABC"));
     }
 
     @Test
     void wecom_send_textMessage_sendsCorrectPayload() throws Exception {
         WeComDispatcher dispatcher = new WeComDispatcher();
-        HttpClient mockHttp = mock(HttpClient.class);
-        HttpResponse<?> mockResp = mock(HttpResponse.class);
+        RestTemplate mockHttp = mock(RestTemplate.class);
 
         Field f = WeComDispatcher.class.getDeclaredField("http");
         f.setAccessible(true);
         f.set(dispatcher, mockHttp);
 
-        doReturn(200).when(mockResp).statusCode();
-        doReturn("{\"errcode\":0}").when(mockResp).body();
-        doReturn(mockResp).when(mockHttp).send(any(HttpRequest.class), any());
+        when(mockHttp.exchange(anyString(), any(HttpMethod.class), any(HttpEntity.class),
+                eq(String.class))).thenReturn(new ResponseEntity<>("{\"errcode\":0}", HttpStatus.OK));
 
         NotificationChannelEntity c = new NotificationChannelEntity();
         c.setId(UUID.randomUUID());
@@ -107,16 +106,15 @@ class NotificationCoverageBoostTest {
     @Test
     void wecom_send_httpError_returnsError() throws Exception {
         WeComDispatcher dispatcher = new WeComDispatcher();
-        HttpClient mockHttp = mock(HttpClient.class);
-        HttpResponse<?> mockResp = mock(HttpResponse.class);
+        RestTemplate mockHttp = mock(RestTemplate.class);
 
         Field f = WeComDispatcher.class.getDeclaredField("http");
         f.setAccessible(true);
         f.set(dispatcher, mockHttp);
 
-        doReturn(500).when(mockResp).statusCode();
-        doReturn("error").when(mockResp).body();
-        doReturn(mockResp).when(mockHttp).send(any(HttpRequest.class), any());
+        when(mockHttp.exchange(anyString(), any(HttpMethod.class), any(HttpEntity.class),
+                eq(String.class))).thenReturn(new ResponseEntity<>("error",
+                        HttpStatus.INTERNAL_SERVER_ERROR));
 
         NotificationChannelEntity c = new NotificationChannelEntity();
         c.setId(UUID.randomUUID());
@@ -134,14 +132,14 @@ class NotificationCoverageBoostTest {
     @Test
     void wecom_send_clientThrows_returnsError() throws Exception {
         WeComDispatcher dispatcher = new WeComDispatcher();
-        HttpClient mockHttp = mock(HttpClient.class);
+        RestTemplate mockHttp = mock(RestTemplate.class);
 
         Field f = WeComDispatcher.class.getDeclaredField("http");
         f.setAccessible(true);
         f.set(dispatcher, mockHttp);
 
-        doThrow(new ConnectException("refused"))
-                .when(mockHttp).send(any(HttpRequest.class), any());
+        when(mockHttp.exchange(anyString(), any(HttpMethod.class), any(HttpEntity.class),
+                eq(String.class))).thenThrow(new ResourceAccessException("ConnectException: refused"));
 
         NotificationChannelEntity c = new NotificationChannelEntity();
         c.setId(UUID.randomUUID());

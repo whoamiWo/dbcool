@@ -50,11 +50,19 @@ public class ReportDistributionJob {
 
     private static final Logger log = LoggerFactory.getLogger(ReportDistributionJob.class);
 
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureOutboundHttp(
+            @org.springframework.beans.factory.annotation.Value("${app.outbound.allow-private-hosts:}")
+            String allowPrivateHosts) {
+        this.restTemplate = com.nocobase.workflow.handler.OutboundHttpClients.restTemplate(allowPrivateHosts);
+    }
+
     private final BiReportRepository reportRepository;
     private final BiReportService reportService;
     private final JavaMailSender mailSender;
     private final DingTalkAppService dingTalkAppService;
-    private final RestTemplate restTemplate = new RestTemplate();
+    private RestTemplate restTemplate =
+            com.nocobase.workflow.handler.OutboundHttpClients.restTemplate("");
 
     public ReportDistributionJob(BiReportRepository reportRepository,
                                  BiReportService reportService,

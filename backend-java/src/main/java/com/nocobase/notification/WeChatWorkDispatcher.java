@@ -4,11 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
+import com.nocobase.workflow.handler.OutboundHttpClients;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.RestTemplate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -22,10 +24,15 @@ import java.util.Map;
 @Component
 public class WeChatWorkDispatcher implements NotificationDispatcher {
     private static final Logger log = LoggerFactory.getLogger(WeChatWorkDispatcher.class);
-    private final HttpClient http = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(5))
-            .build();
+    private RestTemplate http = OutboundHttpClients.restTemplate("");
     private final ObjectMapper mapper = new ObjectMapper();
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureOutboundHttp(
+            @org.springframework.beans.factory.annotation.Value("${app.outbound.allow-private-hosts:}")
+            String allowPrivateHosts) {
+        this.http = OutboundHttpClients.restTemplate(allowPrivateHosts);
+    }
 
     @Override
     public NotificationChannelEntity.Type supportedType() {
@@ -54,17 +61,18 @@ public class WeChatWorkDispatcher implements NotificationDispatcher {
             return SendResult.error("serialize: " + e.getMessage());
         }
         try {
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .timeout(Duration.ofSeconds(5))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(json))
-                    .build();
-            HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
-            if (resp.statusCode() == 200) {
-                return SendResult.ok("HTTP 200: " + truncate(resp.body(), 150));
+            HttpHeaders headers = new HttpHeaders();
+            headers.set("Content-Type", "application/json");
+            ResponseEntity<String> resp = http.exchange(
+                    url, HttpMethod.POST, new HttpEntity<>(json, headers), String.class);
+            if (resp.getStatusCode().value() == 200) {
+                return SendResult.ok("HTTP 200: " + truncate(resp.getBody(), 150));
             }
-            return SendResult.error("HTTP " + resp.statusCode() + ": " + truncate(resp.body(), 200));
+            return SendResult.error("HTTP " + resp.getStatusCode().value()
+                    + ": " + truncate(resp.getBody(), 200));
+        } catch (HttpStatusCodeException e) {
+            return SendResult.error("HTTP " + e.getStatusCode().value()
+                    + ": " + truncate(e.getResponseBodyAsString(), 200));
         } catch (Exception e) {
             log.warn("wechat_work send failed err={}", e.getMessage());
             return SendResult.error(e.getClass().getSimpleName() + ": " + e.getMessage());

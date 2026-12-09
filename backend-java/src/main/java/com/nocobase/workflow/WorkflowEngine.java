@@ -94,12 +94,20 @@ public class WorkflowEngine {
     private final MessageRepository messageRepository;
     private final NotificationService notificationService;
     private final ObjectMapper objectMapper;
-    private final RestTemplate restTemplate = new RestTemplate();
+    private RestTemplate restTemplate = com.nocobase.workflow.handler.OutboundHttpClients.restTemplate("");
     /** Week 41 D4b.1:节点策略化注册表。 */
     private final WorkflowNodeHandlerRegistry handlerRegistry;
     /** 出站目标校验的私网豁免列表，与 HttpNodeHandler 共用同一配置项。 */
-    @org.springframework.beans.factory.annotation.Value("${app.outbound.allow-private-hosts:}")
     private String allowPrivateHosts = "";
+
+    /** 生产环境按统一出站策略重建客户端；测试直接反射替换 restTemplate。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureOutboundHttp(
+            @org.springframework.beans.factory.annotation.Value("${app.outbound.allow-private-hosts:}")
+            String allowPrivateHosts) {
+        this.allowPrivateHosts = allowPrivateHosts;
+        this.restTemplate = com.nocobase.workflow.handler.OutboundHttpClients.restTemplate(allowPrivateHosts);
+    }
 
     public WorkflowEngine(
             WorkflowInstanceRepository instanceRepository,

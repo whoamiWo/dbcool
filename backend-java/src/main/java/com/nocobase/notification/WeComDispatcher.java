@@ -5,11 +5,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
+import com.nocobase.workflow.handler.OutboundHttpClients;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.RestTemplate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -23,10 +25,15 @@ import java.util.Map;
 @Component
 public class WeComDispatcher implements NotificationDispatcher {
     private static final Logger log = LoggerFactory.getLogger(WeComDispatcher.class);
-    private final HttpClient http = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(5))
-            .build();
+    private RestTemplate http = OutboundHttpClients.restTemplate("");
     private final ObjectMapper mapper = new ObjectMapper();
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureOutboundHttp(
+            @org.springframework.beans.factory.annotation.Value("${app.outbound.allow-private-hosts:}")
+            String allowPrivateHosts) {
+        this.http = OutboundHttpClients.restTemplate(allowPrivateHosts);
+    }
 
     @Override
     public NotificationChannelEntity.Type supportedType() {
@@ -63,21 +70,21 @@ public class WeComDispatcher implements NotificationDispatcher {
             }
 
             String json = mapper.writeValueAsString(body);
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .timeout(Duration.ofSeconds(10))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(json))
-                    .build();
-
-            HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
-            if (resp.statusCode() == 200) {
-                log.info("[WeCom] webhook sent: {}", resp.body());
-                return SendResult.ok(resp.body());
+            HttpHeaders headers = new HttpHeaders();
+            headers.set("Content-Type", "application/json");
+            ResponseEntity<String> resp = http.exchange(
+                    url, HttpMethod.POST, new HttpEntity<>(json, headers), String.class);
+            if (resp.getStatusCode().value() == 200) {
+                log.info("[WeCom] webhook sent: {}", resp.getBody());
+                return SendResult.ok(resp.getBody());
             } else {
-                log.warn("[WeCom] webhook failed: {} {}", resp.statusCode(), resp.body());
-                return SendResult.error("http " + resp.statusCode());
+                log.warn("[WeCom] webhook failed: {} {}", resp.getStatusCode().value(), resp.getBody());
+                return SendResult.error("http " + resp.getStatusCode().value());
             }
+        } catch (HttpStatusCodeException e) {
+            log.warn("[WeCom] webhook failed: {} {}", e.getStatusCode().value(),
+                    e.getResponseBodyAsString());
+            return SendResult.error("http " + e.getStatusCode().value());
         } catch (Exception e) {
             log.error("[WeCom] webhook error", e);
             return SendResult.error(e.getMessage());

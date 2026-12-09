@@ -30,7 +30,7 @@ public class HttpNodeHandler implements WorkflowNodeHandler {
     public HttpNodeHandler(
             @org.springframework.beans.factory.annotation.Value("${app.outbound.allow-private-hosts:}")
             String allowPrivateHosts) {
-        this.restTemplate = new RestTemplate();
+        this.restTemplate = OutboundHttpClients.restTemplate(allowPrivateHosts);
         this.allowPrivateHosts = allowPrivateHosts;
     }
 

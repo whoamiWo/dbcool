@@ -23,6 +23,12 @@ public class TenantSubscriptionInterceptor implements ChannelInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(TenantSubscriptionInterceptor.class);
 
+    private final CollabDocGuard docGuard;
+
+    public TenantSubscriptionInterceptor(CollabDocGuard docGuard) {
+        this.docGuard = docGuard;
+    }
+
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         StompHeaderAccessor accessor =
@@ -47,6 +53,17 @@ public class TenantSubscriptionInterceptor implements ChannelInterceptor {
             log.warn("[ws] 拒绝跨租户订阅: user={} tenant={} destTenant={}",
                     principal.userId(), principal.tenantId(), destTenant);
             return null;
+        }
+
+        String collabPrefix = "/topic/t-" + destTenant + ".collab.";
+        if (destination.startsWith(collabPrefix)) {
+            String docId = destination.substring(collabPrefix.length());
+            if (docId.isBlank() || docId.indexOf('.') >= 0
+                    || !docGuard.canRead(principal.userId(), principal.tenantId(), docId)) {
+                log.warn("[ws] 拒绝协同文档订阅: user={} tenant={} docId={}",
+                        principal.userId(), principal.tenantId(), docId);
+                return null;
+            }
         }
         return message;
     }
