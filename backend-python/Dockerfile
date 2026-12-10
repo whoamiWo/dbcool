@@ -56,11 +56,11 @@ COPY src ./src
 FROM python:3.12-slim
 WORKDIR /app
 
-# R1: 安装 postgresql-client + redis-tools；替换为清华源避免 deb.debian.org 卡死
+# R1: 安装 postgresql-client + redis-tools；清华 HTTPS 源避免 deb.debian.org 卡死与镜像站 HTTP 403
 RUN rm -f /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list && \
-    echo "deb http://mirrors.tuna.tsinghua.edu.cn/debian/ trixie main contrib non-free non-free-firmware" > /etc/apt/sources.list && \
-    echo "deb http://mirrors.tuna.tsinghua.edu.cn/debian/ trixie-updates main contrib non-free non-free-firmware" >> /etc/apt/sources.list && \
-    echo "deb http://mirrors.tuna.tsinghua.edu.cn/debian-security trixie-security main contrib non-free non-free-firmware" >> /etc/apt/sources.list && \
+    echo "deb https://mirrors.tuna.tsinghua.edu.cn/debian/ trixie main contrib non-free non-free-firmware" > /etc/apt/sources.list && \
+    echo "deb https://mirrors.tuna.tsinghua.edu.cn/debian/ trixie-updates main contrib non-free non-free-firmware" >> /etc/apt/sources.list && \
+    echo "deb https://mirrors.tuna.tsinghua.edu.cn/debian-security trixie-security main contrib non-free non-free-firmware" >> /etc/apt/sources.list && \
     apt-get update && apt-get install -y --no-install-recommends curl postgresql-client redis-tools && \
     rm -rf /var/lib/apt/lists/*
 
