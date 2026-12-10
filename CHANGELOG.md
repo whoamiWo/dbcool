@@ -1,3 +1,15 @@
+## v2.1.6 (2026-12-10)
+
+### 安全加固与 CI 稳定性
+
+- 协同订阅增加文档级 ACL，订阅权限与文档读取权限一致，防止未授权接收协同增量。
+- 加固所有用户可控出站请求的 SSRF 防护：解析结果 fail-closed，阻断保留地址、IPv4/IPv6 内网地址及重定向绕过。
+- CI 构建移除干净 checkout 中不必要的 Maven `clean`，降低 Maven Central 限流导致的构建失败风险。
+
+### 验证
+
+- 主线 Backend CI 与 CI 全部通过；Java 2889 tests、前端 986 tests、Playwright E2E 260 passed。
+
 ## v2.1.5 (2026-11-12)
 
 ### 发布收口：JWT 轮换默认禁用 + 镜像可证性闸门
