@@ -173,7 +173,7 @@ for svc in backend-java backend-python crdt-service frontend; do
       mkdir -p "${BUILD_METADATA_DIR:-${RUNNER_TEMP:-$ROOT/target/build-metadata}}"
       # 关闭 buildx 的 attestation manifest：发布契约要求每个镜像索引只含
       # linux/amd64 与 linux/arm64 两个平台。可证性由上面的 OCI labels 提供。
-      args+=(--provenance=false --push --output=type=image,push-by-digest=true,name-canonical=true
+      args+=(--provenance=false "--output=type=image,name=${image%:*},push=true,push-by-digest=true,name-canonical=true"
         --metadata-file="${BUILD_METADATA_DIR:-${RUNNER_TEMP:-$ROOT/target/build-metadata}}/${svc}.json")
     else
       args+=(-t "$image" --push)
