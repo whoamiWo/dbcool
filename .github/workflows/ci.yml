@@ -1011,6 +1011,12 @@ jobs:
           python-version: "3.12"
 
       # 不需要运行中服务的静态/契约类脚本
+      - name: Install PyYAML for release preflight
+        run: python -m pip install PyYAML
+
+      - name: release-preflight-verify（发布预检）
+        run: python3 scripts/release-preflight-verify.py
+
       - name: api-contract-verify (PHASE97)
         run: python3 scripts/api-contract-verify.py
 
