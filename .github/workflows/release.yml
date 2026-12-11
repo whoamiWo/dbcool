@@ -8,6 +8,12 @@ on:
   push:
     tags:
       - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to publish (for example v2.1.6)"
+        required: true
+        type: string
 
 permissions:
   contents: write   # 创建 Release 需要
@@ -26,6 +32,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - name: Validate dispatch tag
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          test "${{ inputs.tag }}" = "$GITHUB_REF_NAME"
+          test "v$(cat VERSION | tr -d '[:space:]')" = "${{ inputs.tag }}"
 
       - name: Set up JDK 21（backend-java 构建需要；含 Maven 缓存）
         uses: actions/setup-java@v4
@@ -204,6 +218,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
 
       - name: Extract Release Notes（版本不存在则失败）
         run: |
