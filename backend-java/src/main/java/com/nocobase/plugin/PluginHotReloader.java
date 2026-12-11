@@ -41,6 +41,14 @@ public final class PluginHotReloader implements AutoCloseable {
     private long lastEventTs = 0L;
     private static final long DEBOUNCE_MS = 500;
 
+    private static void debounce() {
+        try {
+            Thread.sleep(DEBOUNCE_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private WatchService watchService;
     private Thread watcherThread;
     private volatile boolean running = false;
@@ -119,7 +127,8 @@ public final class PluginHotReloader implements AutoCloseable {
                     log.info("插件已注销(删除): " + name);
                 }
             } else {
-                // CREATE / MODIFY: 解析并注册(去重由 registry 自身保证)
+                // CREATE 事件可能早于文件写入完成。等待防抖窗口结束再读最终内容。
+                debounce();
                 try {
                     String content = Files.readString(file);
                     PluginManifest manifest = PluginManifest.fromYaml(content);
