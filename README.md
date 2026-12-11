@@ -43,7 +43,7 @@ DBCool 是一个 **NocoBase 风格的中文企业协作平台**，把七类工�
 ## 首次启动（Docker Compose）
 
 生产 Compose 只拉取已发布镜像，不会在缺镜像时本地构建。先复制环境模板并确认 `APP_VERSION`
-指向一个已发布的 GHCR 镜像 tag（当前示例 `2.1.5-3`；它与源码版本 `VERSION=2.1.6` 是不同概念）：
+指向一个已发布的 GHCR 镜像 tag（当前示例 `2.1.6`；它与源码版本 `VERSION=2.1.6` 是不同概念）：
 
 ```bash
 git clone https://github.com/whoamiWo/dbcool.git && cd dbcool
@@ -111,6 +111,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev-build.yml \
 | 备份/PITR 演练 | ✅ 30/30（2026-11-11 release 模式实测通过） |
 | 冒烟 / 租户隔离 | ✅ 14/14 · 24/24 |
 | 断网离线安装 | ✅ `2.1.5-3` WSL 实测；健康检查及核心冒烟 14/14（[证据](docs/evidence/offline-install-blocked-network-2.1.5-3.log)），其他 VM 未实测 |
+| v2.1.6 部署验收 | ✅ 已发布镜像干净部署 14/14、租户隔离 24/24、备份恢复 30/30；`2.1.5-3 → 2.1.6` 升级与失败回滚实测（[证据](docs/evidence/2026-12-11/v216-clean-deploy-acceptance.md)） |
 | 上线终验 | ✅ 8/8 |
 | Playwright E2E | 260 用例 / 13 files（`--list` 实测；最近批次未复跑，以 CI 为准） |
 

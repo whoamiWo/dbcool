@@ -39,7 +39,7 @@ docker compose logs backend-python 2>&1 | grep -E "scheduled backup FAILED|sched
 TOKEN=$(curl -s -X POST localhost:8080/api/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"<密码>"}' | python3 -c "import sys,json;print(json.load(sys.stdin)['data']['access_token'])")
-curl -s -X POST localhost:8000/api/backup -H "Authorization: Bearer $TOKEN" | python3 -m json.tool
+curl -s -X POST localhost:8000/api/admin/backup -H "Authorization: Bearer $TOKEN" | python3 -m json.tool
 
 # 方式 B：容器内直跑（调试用）
 docker compose exec backend-python python3 -c \
@@ -55,7 +55,7 @@ docker compose exec backend-python python3 -c \
 ### 3.1 先 dry-run（不写任何系统）
 
 ```bash
-curl -s -X POST localhost:8000/api/backup/<backup_id>/restore?dry_run=true \
+curl -s -X POST localhost:8000/api/admin/backup/<backup_id>/restore?dry_run=true \
   -H "Authorization: Bearer $TOKEN" | python3 -m json.tool
 ```
 
