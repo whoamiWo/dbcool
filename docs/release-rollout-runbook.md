@@ -1,7 +1,8 @@
-# 灰度与回滚 Runbook（PHASE110）
+# 发布、灰度与回滚 Runbook（PHASE110）
 
-> 目标：值班同学可据此完成「分批放量」与「快速回滚」，无需读部署脚本源码。
+> 目标：值班同学可据此完成「版本发布与补发」「分批放量」与「快速回滚」，无需读部署脚本源码。
 > 部署形态：Docker Compose 单机（无服务网格，不做流量染色）。
+> 发布与补发（tag / `workflow_dispatch`）见 [§6](#6-发布与补发release--workflow_dispatch)。
 
 ---
 
@@ -108,4 +109,60 @@ docker compose logs backend-python 2>&1 | grep -E "FAILED|alert" | tail -10
 | `deploy.sh` | `prod`（阻断默认口令/主密钥、记录 tag）/ `rollback`（带重试健康检查） |
 | `.last-deployed-tag` | 记录上次部署 tag |
 | `scripts/launch-final-verify.py` | 上线前全量门禁编排 |
+| `.github/workflows/release.yml` | tag 发布 / `workflow_dispatch` 补发；双架构 digest + manifest 校验 |
+| `scripts/release-preflight-verify.py` | 发布前置静态校验（required 的 `🛡️ Regression Scripts` 内执行） |
 | `docs/backup-restore-runbook.md` | 数据层恢复 |
+
+---
+
+## 6. 发布与补发（Release / workflow_dispatch）
+
+> 发布由 `.github/workflows/release.yml` 执行：每个架构只推 digest，`manifest` job 组装并校验
+> `linux/amd64` + `linux/arm64` 双架构与 OCI `revision`/`version` 标签，任一架构失败即阻断。
+
+### 6.1 正式发布（tag 触发）
+
+```bash
+# 1) 本地前置校验（CI required 的 Regression Scripts 也会跑预检）
+python3 scripts/version-consistency-verify.py
+python3 scripts/release-preflight-verify.py
+
+# 2) tag 必须与源码版本严格一致
+TAG=v2.1.7
+test "v$(tr -d '[:space:]' < VERSION)" = "$TAG"
+
+# 3) 在目标提交创建 annotated tag 并推送，触发 release.yml
+git tag -a "$TAG" -m "$TAG"
+git push origin "$TAG"
+```
+
+发布成功后产出：
+
+- 镜像 `ghcr.io/whoamiwo/dbcool/dbcool-{backend-java,backend-python,crdt-service,frontend}:2.1.7`，均含 `amd64` / `arm64`；
+- GitHub Release，附件 `RELEASE_NOTES-v2.1.7.md` 与 `SHA256SUMS.txt`。
+
+### 6.2 补发 / 重发（workflow_dispatch）
+
+tag 已存在但流水线因临时故障（镜像源、网络、限流）失败时，**不要移动已发布的 tag**，用显式输入重跑：
+
+```bash
+gh workflow run release.yml --ref main -f tag=v2.1.7
+gh run list --workflow=release.yml --limit 3
+```
+
+行为要点：
+
+- `--ref main` 只是触发分支；`build` / `release` job 会 **checkout `tag` 指向的提交**，因此使用的是该 tag 内的构建脚本。
+- 发布版本统一由 `RELEASE_TAG` 解析：`workflow_dispatch` 取 `inputs.tag`，tag push 取 `github.ref_name`；`Validate dispatch tag` 会校验格式与 `VERSION` 一致。
+- 若修复只落在 `main` 而未进入 tag，dispatch 仍会用 tag 内的旧脚本；此时应发布**新版本 tag**，而不是改写已发布 tag。
+
+### 6.3 常见失败与处置
+
+| 现象 | 根因 | 处置 |
+|---|---|---|
+| `Version consistency` 失败 | `VERSION` 与 tag 不一致 | 走版本升级 PR 统一 `VERSION`/各组件版本后再打 tag |
+| `tag is needed when pushing to registry` | digest 构建缺少镜像名 | 确认 `scripts/build-images.sh` 的 digest 输出含 `name=${image%:*},push=true,push-by-digest=true` |
+| Maven `429 Too Many Requests` | Maven Central 限流 | 重跑该 run；CI 已移除 fresh checkout 不必要的 `mvn clean` |
+| Debian 镜像 `403 Forbidden` | 使用了 HTTP 镜像源 | 改用 HTTPS 镜像源（见 `backend-python/Dockerfile`） |
+
+> 上述结构性错误在 PR 阶段即被 `scripts/release-preflight-verify.py` 拦截，避免带病 tag 进入发布。
