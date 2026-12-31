@@ -100,7 +100,7 @@ def main():
         pass
 
     # Login as admin
-    admin_token, admin_roles = login("admin", "admin123")
+    admin_token, admin_roles = login("admin", os.environ.get("CI_ADMIN_PASSWORD") or "admin123")
     if not admin_token:
         print("FATAL: admin login failed")
         sys.exit(1)
@@ -131,6 +131,19 @@ def main():
     user_token, user_roles = login(test_username, test_password)
     if not user_token:
         print(f"\nFATAL: Failed to login as new user '{test_username}'")
+        sys.exit(1)
+    # 新建用户默认 must_change_password=true：完成一次真实首登改密，确保后续验证的是 @PreAuthorize 403，
+    # 而不是 JwtAuthFilter 的 4031（且改密后旧 token 立即失效，必须重新登录获取新 token）。
+    after_pw = test_password + "Aa9"
+    cp_status = http("POST", "/api/auth/password", user_token,
+                     {"oldPassword": test_password, "newPassword": after_pw})
+    if cp_status != 200:
+        print(f"\nFATAL: New user first-login password change failed (status={cp_status})")
+        sys.exit(1)
+    test_password = after_pw
+    user_token, user_roles = login(test_username, test_password)
+    if not user_token:
+        print(f"\nFATAL: Failed to re-login as '{test_username}' after password change")
         sys.exit(1)
     print(f"Test user roles: {user_roles}")
 
@@ -169,9 +182,6 @@ def main():
         ("POST",   "/api/admin/users/{userId}/roles/00000000-0000-0000-0000-000000000099",
          "assign role (invalid role)",
          [400, 404],      [403], None),
-        # reset password — needs valid password field
-        ("POST",   "/api/admin/users/{userId}/password",           "reset user password",
-         [200],           [403], {"password": "newpass123!"}),
         # JwtKeyRotationController
         ("GET",    "/api/admin/jwt-keys",                           "jwt keys snapshot",
          [200],           [403], None),
@@ -218,6 +228,14 @@ def main():
         ("GET",    "/api/admin/notification-channels",              "list notification channels",
          [200],           [403], None),
     ]
+    # 管理员重置密码会更新 password_changed_at 并使该用户所有旧 token 立即失效
+    # （PasswordSecurityService.checkSession 校验 iat >= password_changed_at）。
+    # 因此必须在所有使用 user_token 的测试之后单独执行，且先测 user（期望 403）再测 admin（期望 200），
+    # 否则 admin 先执行会使随后的 user 请求返回 401（token 已吊销）而非 403（无权限）。
+    RESET_SPEC = (
+        "POST", f"/api/admin/users/{user_uuid}/password", "reset user password",
+        [200], [403], {"password": "NewPass2026xyz"},
+    )
 
     # Inject the real test user UUID into templates that need it
     enriched_tests = []
@@ -277,6 +295,38 @@ def main():
         results.append((label, passed,
             f"no-auth={no_auth_status} admin={admin_status} user={user_status}"
             + ("  ← SAME (unproven)" if flagged else "")))
+
+    # 末尾单独执行密码重置：no-auth → user（未改密，期望 403）→ admin（重置成功 200）→ 旧 token 401 失效
+    method, path, label, valid_admin, valid_user, body = RESET_SPEC
+    print(f"\n  {label} [{method} {path}]")
+    no_auth_status = http(method, path, None)
+    no_auth_ok = no_auth_status == 401
+    print(f"    {'✅' if no_auth_ok else '❌'} no-auth → {no_auth_status} (want 401)")
+    user_status = http(method, path, user_token, body)
+    user_ok = user_status in valid_user
+    print(f"    {'✅' if user_ok else '❌'} user    → {user_status} (want one of {valid_user})")
+    admin_status = http(method, path, admin_token, body)
+    admin_ok = admin_status in valid_admin
+    print(f"    {'✅' if admin_ok else '❌'} admin   → {admin_status} (want one of {valid_admin})")
+    results.append((label, no_auth_ok and user_ok and admin_ok,
+                    f"no-auth={no_auth_status} user={user_status} admin={admin_status}"))
+
+    # 验证管理员重置密码后的真实会话撤销效果：该普通用户旧 token 调自助接口应变为 401，
+    # 然后本人用新密码重新完成首登改密并恢复原密码。
+    revoked_status = http("GET", "/api/tenant/quota", user_token)
+    revoked_ok = revoked_status == 401
+    print(f"    {'✅' if revoked_ok else '❌'} old user token after reset → {revoked_status} (want 401 revoked)")
+    results.append(("old token revoked after password reset", revoked_ok,
+                    f"after-reset old token status={revoked_status} (want 401)"))
+    relogin_token, _ = login(test_username, "NewPass2026xyz")
+    cp_ok = bool(relogin_token) and http("POST", "/api/auth/password", relogin_token,
+                                        {"oldPassword": "NewPass2026xyz", "newPassword": test_password}) == 200
+    results.append(("re-login and restore password after reset", bool(cp_ok),
+                    f"relogin={'ok' if relogin_token else 'fail'} restore_cp_ok={cp_ok}"))
+    if relogin_token:
+        restored_token, _ = login(test_username, test_password)
+        if restored_token:
+            user_token = restored_token
 
     print("\n" + "=" * 70)
     total = len(results)

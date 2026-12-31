@@ -55,7 +55,7 @@ test.describe('Collection 删除 E2E', () => {
 
     // 先 navigate 让 page 有 baseURL
     await page.goto('/login');
-    await expect(page.locator('h1')).toContainText('NocoBase');
+    await expect(page.locator('h1')).toContainText('DBCool');
 
     // 模拟前端发起 DELETE(UI 暂无删除按钮,后续 Story 添加)
     const result = await page.evaluate(async () => {
@@ -85,7 +85,7 @@ test.describe('Collection 删除 E2E', () => {
     });
 
     await page.goto('/login');
-    await expect(page.locator('h1')).toContainText('NocoBase');
+    await expect(page.locator('h1')).toContainText('DBCool');
 
     const result = await page.evaluate(async () => {
       const r = await fetch('/api/collections/ghost', { method: 'DELETE' });
@@ -109,7 +109,7 @@ test.describe('Collection 删除 E2E', () => {
     });
 
     await page.goto('/login');
-    await expect(page.locator('h1')).toContainText('NocoBase');
+    await expect(page.locator('h1')).toContainText('DBCool');
 
     const result = await page.evaluate(async () => {
       const r = await fetch('/api/collections/orders', { method: 'DELETE' });

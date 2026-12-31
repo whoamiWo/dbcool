@@ -26,7 +26,7 @@ SSL_CONTEXT = ssl._create_unverified_context() if os.environ.get("SMOKE_INSECURE
 
 BASE_URL = os.environ.get("BASE_URL", "http://localhost:8080").rstrip("/")
 USERNAME = os.environ.get("USERNAME", "admin")
-PASSWORD = os.environ.get("PASSWORD", "admin123")
+PASSWORD = os.environ.get("PASSWORD") or os.environ.get("CI_ADMIN_PASSWORD") or "admin123"
 TIMEOUT = 10
 
 SMOKE_PREFIX = "smoke" + uuid.uuid4().hex[:8]  # 小写字母开头，符合 collection 命名规则

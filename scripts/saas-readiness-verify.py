@@ -231,7 +231,7 @@ def main():
     _clear_login_rate_limit()
 
     # 登录拿 admin token
-    admin_token = login("admin", "admin123")
+    admin_token = login("admin", os.environ.get("CI_ADMIN_PASSWORD") or "admin123")
     if not admin_token:
         log("❌ FATAL: admin 登录失败，无法继续（禁止 None 兜底）")
         sys.exit(1)
