@@ -6,70 +6,71 @@
    /* 使用方式: import { dark, btnStyles, inputStyle } from '@/theme/dark' */
 
 :root {
-  /* 主色调 */
-  --color-primary-500: #6366f1;
-  --color-primary-600: #4f46e5;
-  --color-primary-400: #818cf8;
-  --color-primary-300: #a5b4fc;
-  --color-primary-200: #c7d2fe;
-  --color-primary-100: #e0e7ff;
-  --color-secondary-500: #a855f7;
-  --color-secondary-400: #c084fc;
-  --color-secondary-300: #d8b4fe;
+  /* 主色调 —— 清爽商务蓝 */
+  --color-primary-500: #2563eb;
+  --color-primary-600: #1d4ed8;
+  --color-primary-400: #3b82f6;
+  --color-primary-300: #60a5fa;
+  --color-primary-200: #93c5fd;
+  --color-primary-100: #dbeafe;
+  --color-secondary-500: #7c3aed;
+  --color-secondary-400: #8b5cf6;
+  --color-secondary-300: #a78bfa;
 
   /* 功能色 */
-  --color-success: #10b981;
-  --color-success-500: #10b981;
-  --color-success-400: #34d399;
-  --color-warning: #f59e0b;
-  --color-warning-500: #f59e0b;
-  --color-warning-400: #fbbf24;
-  --color-error: #ef4444;
-  --color-error-500: #ef4444;
-  --color-error-400: #f87171;
-  --color-info: #3b82f6;
-  --color-info-500: #3b82f6;
-  --color-info-400: #60a5fa;
+  --color-success: #059669;
+  --color-success-500: #059669;
+  --color-success-400: #10b981;
+  --color-warning: #d97706;
+  --color-warning-500: #d97706;
+  --color-warning-400: #f59e0b;
+  --color-error: #dc2626;
+  --color-error-500: #dc2626;
+  --color-error-400: #ef4444;
+  --color-info: #2563eb;
+  --color-info-500: #2563eb;
+  --color-info-400: #3b82f6;
 
-  /* 背景色 */
-  --color-bg-primary: #0F172A;
-  --color-bg-secondary: #1E293B;
-  --color-bg-tertiary: #334155;
-  --color-bg-elevated: #475569;
+  /* 背景色：页面浅灰、卡片纯白、次级填充浅蓝灰 */
+  --color-bg-primary: #f3f5f9;
+  --color-bg-secondary: #ffffff;
+  --color-bg-tertiary: #f1f5f9;
+  --color-bg-elevated: #e2e8f0;
+  --color-surface: #ffffff;
 
   /* 文字色 */
-  --color-text-primary: #F8FAFC;
-  --color-text-secondary: #E2E8F0;
-  --color-text-muted: #94A3B8;
-  --color-text-disabled: #64748B;
+  --color-text-primary: #1e293b;
+  --color-text-secondary: #475569;
+  --color-text-muted: #64748b;
+  --color-text-disabled: #94a3b8;
 
   /* 边框色 */
-  --color-border-light: rgba(255, 255, 255, 0.1);
-  --color-border-medium: rgba(255, 255, 255, 0.15);
-  --color-border-dark: rgba(255, 255, 255, 0.2);
+  --color-border-light: rgba(15, 23, 42, 0.08);
+  --color-border-medium: rgba(15, 23, 42, 0.14);
+  --color-border-dark: rgba(15, 23, 42, 0.2);
 
-  /* 毛玻璃效果 */
-  --glass-bg-light: rgba(255, 255, 255, 0.05);
-  --glass-bg-medium: rgba(30, 41, 59, 0.7);
-  --glass-bg-strong: rgba(15, 23, 42, 0.8);
-  --glass-blur: blur(10px);
-  --glass-blur-lg: blur(16px);
-  --glass-border: 1px solid rgba(255, 255, 255, 0.1);
-  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-  --glass-shadow-lg: 0 12px 48px rgba(0, 0, 0, 0.5);
+  /* 原毛玻璃令牌映射为干净白卡（保留类名兼容） */
+  --glass-bg-light: #f8fafc;
+  --glass-bg-medium: #ffffff;
+  --glass-bg-strong: #ffffff;
+  --glass-blur: none;
+  --glass-blur-lg: none;
+  --glass-border: 1px solid rgba(15, 23, 42, 0.09);
+  --glass-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  --glass-shadow-lg: 0 8px 24px rgba(15, 23, 42, 0.1);
 
   /* 圆角 */
-  --radius-sm: 4px;
+  --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
 
   /* 阴影 */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
-  --shadow-xl: 0 16px 64px rgba(0, 0, 0, 0.6);
-  --shadow-glow: 0 0 24px rgba(99, 102, 241, 0.4);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 2px 8px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 8px 24px rgba(15, 23, 42, 0.1);
+  --shadow-xl: 0 20px 48px rgba(15, 23, 42, 0.18);
+  --shadow-glow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 
   /* 过渡 */
   --transition-fast: 150ms ease;
@@ -144,9 +145,9 @@ body,
 }
 
 .glass-card:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: #ffffff;
   box-shadow: var(--glass-shadow-lg);
-  transform: translateY(-2px);
+  transform: translateY(-1px);
 }
 
 .glass-strong {
@@ -177,25 +178,24 @@ body,
 }
 
 .glass-button:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: #f1f5f9;
   border-color: var(--color-primary-500);
 }
 
 .glass-button-primary {
   background: var(--color-primary-500);
-  backdrop-filter: var(--glass-blur);
   border: none;
   border-radius: var(--radius-md);
-  color: var(--color-text-primary);
+  color: #ffffff;
   padding: 8px 16px;
   cursor: pointer;
   transition: all var(--transition-fast);
-  box-shadow: var(--shadow-glow);
+  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.2);
 }
 
 .glass-button-primary:hover {
   background: var(--color-primary-600);
-  box-shadow: var(--shadow-glow), 0 4px 16px rgba(99, 102, 241, 0.4);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
   transform: translateY(-1px);
 }
 
@@ -207,22 +207,43 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 24px;
-  background: linear-gradient(135deg, var(--color-bg-secondary) 0%, var(--color-bg-tertiary) 100%);
-  backdrop-filter: blur(20px);
-  border-bottom: var(--glass-border);
-  box-shadow: var(--shadow-md);
+  padding: 0 24px;
+  height: 60px;
+  background: #ffffff;
+  border-bottom: 1px solid var(--color-border-light);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
   color: var(--color-text-primary);
   position: sticky;
   top: 0;
-  z-index: 100;
+  z-index: 200;
 }
 
 .app-main {
   flex: 1;
-  padding: 24px;
+  padding: 24px 28px 40px;
   background: var(--color-bg-primary);
-  min-height: calc(100vh - 64px);
+  min-height: calc(100vh - 60px);
+  min-width: 0;
+}
+
+.app-main > div {
+  max-width: 1440px;
+}
+
+.app-main h1 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin-bottom: 16px;
+}
+
+.app-main table {
+  color: var(--color-text-primary);
+}
+
+.app-main th {
+  font-weight: 600;
+  color: var(--color-text-secondary);
 }
 
 .app-footer {
@@ -269,8 +290,7 @@ body,
 .im-header {
   padding: 12px 16px;
   border-bottom: var(--glass-border);
-  background: rgba(15, 23, 42, 0.5);
-  backdrop-filter: var(--glass-blur);
+  background: #ffffff;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -332,7 +352,7 @@ body,
 }
 
 .channel-item:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(37, 99, 235, 0.06);
 }
 
 .channel-item-active {
@@ -378,14 +398,14 @@ body,
    ============================================ */
 
 a {
-  color: var(--color-primary-400);
+  color: var(--color-primary-500);
   text-decoration: none;
   transition: color var(--transition-fast);
 }
 
 a:hover {
-  color: var(--color-primary-300);
-  text-decoration: underline;
+  color: var(--color-primary-600);
+  text-decoration: none;
 }
 
 /* ============================================
@@ -489,43 +509,18 @@ button {
 
   /* App Header */
   .app-header {
-    flex-wrap: wrap;
-    gap: 4px;
-    padding: 8px 12px;
+    padding: 0 12px;
+    height: 56px;
   }
 
-  .app-header > div:first-child {
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    gap: 8px;
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    padding-bottom: 4px;
-  }
-
-  /* 375px：右侧操作区（搜索/通知/用户/语言/退出）必须换行，否则撑破视口 */
-  .app-header > div:last-child {
-    width: 100%;
-    min-width: 0;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 4px;
-  }
-
-  .app-header > div:last-child > span {
-    display: none; /* 用户名/角色在窄屏隐藏，避免固定宽度文本溢出 */
-  }
-
-  .app-header a {
-    font-size: 12px;
-    padding: 2px 4px;
+  .app-main > div {
+    max-width: 100% !important;
   }
 
   /* App Main */
   .app-main {
     padding: 12px;
-    padding-bottom: 72px;
+    padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   }
 
   /* Login Page */
@@ -718,4 +713,160 @@ button {
     flex-shrink: 1 !important;
     min-width: 0 !important;
   }
+}
+
+/* ============================================
+   浅色办公风 —— 应用壳层（顶栏 + 侧边栏）
+   ============================================ */
+.app-shell {
+  display: flex;
+  min-height: 100vh;
+  background: var(--color-bg-primary);
+}
+
+.app-sider {
+  width: 224px;
+  flex-shrink: 0;
+  background: #ffffff;
+  border-right: 1px solid var(--color-border-light);
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 300;
+  transition: transform 200ms ease;
+}
+
+.app-sider-brand {
+  height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--color-border-light);
+  flex-shrink: 0;
+}
+
+.app-sider-nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 12px;
+}
+
+.app-sider-footer {
+  padding: 10px 12px 14px;
+  border-top: 1px solid var(--color-border-light);
+}
+
+.app-body {
+  flex: 1;
+  min-width: 0;
+  margin-left: 224px;
+  display: flex;
+  flex-direction: column;
+  transition: margin-left 200ms ease;
+}
+
+.app-body-collapsed {
+  margin-left: 0;
+}
+
+.nav-group-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-disabled);
+  letter-spacing: 0.06em;
+  padding: 16px 12px 6px;
+  user-select: none;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin: 2px 0;
+  border-radius: 8px;
+  color: var(--color-text-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease;
+  border: none;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-item:hover {
+  background: #f1f5f9;
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.nav-item-active,
+.nav-item-active:hover {
+  background: rgba(37, 99, 235, 0.09);
+  color: var(--color-primary-500);
+  font-weight: 600;
+}
+
+.sider-backdrop {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .app-sider {
+    transform: translateX(-100%);
+  }
+  .app-sider-open {
+    transform: translateX(0);
+    box-shadow: 0 0 40px rgba(15, 23, 42, 0.18);
+  }
+  .app-body {
+    margin-left: 0 !important;
+  }
+  .sider-backdrop-visible {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.35);
+    z-index: 290;
+  }
+}
+
+/* 原生表单控件统一浅色外观（尊重页面内联样式优先级） */
+input:not([type='checkbox']):not([type='radio']):not([type='color']):not([type='range']),
+select,
+textarea {
+  border-radius: 8px;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #94a3b8;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--color-primary-500);
+  width: 15px;
+  height: 15px;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+/* 滚动条在浅底上保持柔和 */
+*::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
 }

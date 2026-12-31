@@ -32,12 +32,22 @@
   {
     "path": "/admin/users",
     "file": "frontend/src/pages/UsersList.tsx",
-    "line": 32
+    "line": 39
   },
   {
     "path": "/admin/users/{}",
     "file": "frontend/src/pages/UsersList.tsx",
-    "line": 55
+    "line": 65
+  },
+  {
+    "path": "/admin/users/{}/password",
+    "file": "frontend/src/pages/UsersList.tsx",
+    "line": 127
+  },
+  {
+    "path": "/admin/users/{}/roles/{}",
+    "file": "frontend/src/pages/UsersList.tsx",
+    "line": 115
   },
   {
     "path": "/ai/alerts/{}/ack",
@@ -86,18 +96,43 @@
   },
   {
     "path": "/approvals",
+    "file": "frontend/src/pages/CollectionDetail.tsx",
+    "line": 208
+  },
+  {
+    "path": "/approvals/assignees",
     "file": "frontend/src/pages/approval/ApprovalCenterPage.tsx",
-    "line": 116
+    "line": 111
+  },
+  {
+    "path": "/approvals/ledger/{}/export",
+    "file": "frontend/src/pages/approval/ApprovalDetailPage.tsx",
+    "line": 117
+  },
+  {
+    "path": "/approvals/mine",
+    "file": "frontend/src/pages/Home.tsx",
+    "line": 172
+  },
+  {
+    "path": "/approvals/templates",
+    "file": "frontend/src/pages/CollectionDetail.tsx",
+    "line": 129
   },
   {
     "path": "/approvals/templates/from-preset",
     "file": "frontend/src/pages/approval/ApprovalCenterPage.tsx",
-    "line": 93
+    "line": 152
+  },
+  {
+    "path": "/approvals/{}",
+    "file": "frontend/src/pages/approval/ApprovalDetailPage.tsx",
+    "line": 72
   },
   {
     "path": "/approvals/{}/cancel",
     "file": "frontend/src/pages/approval/ApprovalDetailPage.tsx",
-    "line": 75
+    "line": 91
   },
   {
     "path": "/audit/logs",
@@ -105,14 +140,29 @@
     "line": 64
   },
   {
+    "path": "/audit/logs?limit=6",
+    "file": "frontend/src/pages/Home.tsx",
+    "line": 663
+  },
+  {
     "path": "/auth/me",
     "file": "frontend/src/pages/Profile.tsx",
     "line": 27
   },
   {
+    "path": "/auth/oidc/config",
+    "file": "frontend/src/pages/Login.tsx",
+    "line": 52
+  },
+  {
+    "path": "/auth/oidc/exchange",
+    "file": "frontend/src/pages/auth/OidcCallbackPage.tsx",
+    "line": 46
+  },
+  {
     "path": "/auth/password",
-    "file": "frontend/src/pages/Profile.tsx",
-    "line": 34
+    "file": "frontend/src/pages/ChangePasswordPage.tsx",
+    "line": 38
   },
   {
     "path": "/collections",
@@ -127,12 +177,17 @@
   {
     "path": "/collections/{}",
     "file": "frontend/src/pages/CollectionDetail.tsx",
-    "line": 22
+    "line": 86
+  },
+  {
+    "path": "/collections/{}/import",
+    "file": "frontend/src/pages/CollectionDetail.tsx",
+    "line": 172
   },
   {
     "path": "/collections/{}/records",
     "file": "frontend/src/pages/CollectionDetail.tsx",
-    "line": 46
+    "line": 141
   },
   {
     "path": "/collections/{}/records/batch",
@@ -140,14 +195,14 @@
     "line": 50
   },
   {
-    "path": "/collections/{}/records/{}",
-    "file": "frontend/src/pages/KanbanView.tsx",
-    "line": 193
+    "path": "/collections/{}/records/page?{}",
+    "file": "frontend/src/pages/CollectionDetail.tsx",
+    "line": 116
   },
   {
-    "path": "/collections/{}/records?limit=50",
+    "path": "/collections/{}/records/{}",
     "file": "frontend/src/pages/CollectionDetail.tsx",
-    "line": 40
+    "line": 139
   },
   {
     "path": "/collections/{}/records?limit=500",
@@ -182,22 +237,12 @@
   {
     "path": "/dingtalk/ai-card/send",
     "file": "frontend/src/api/integrations.ts",
-    "line": 104
-  },
-  {
-    "path": "/dingtalk/approval",
-    "file": "frontend/src/api/integrations.ts",
-    "line": 79
+    "line": 96
   },
   {
     "path": "/dingtalk/approval-callback",
     "file": "frontend/src/api/integrations.ts",
     "line": 63
-  },
-  {
-    "path": "/dingtalk/approval-status",
-    "file": "frontend/src/api/integrations.ts",
-    "line": 75
   },
   {
     "path": "/dingtalk/auth-url",
@@ -222,7 +267,7 @@
   {
     "path": "/dingtalk/sync-status",
     "file": "frontend/src/api/integrations.ts",
-    "line": 87
+    "line": 79
   },
   {
     "path": "/dingtalk/user-info",
@@ -232,7 +277,7 @@
   {
     "path": "/dingtalk/user-mappings",
     "file": "frontend/src/api/integrations.ts",
-    "line": 83
+    "line": 75
   },
   {
     "path": "/form-templates",
@@ -267,7 +312,7 @@
   {
     "path": "/forms?collection={}",
     "file": "frontend/src/pages/CollectionDetail.tsx",
-    "line": 28
+    "line": 95
   },
   {
     "path": "/im/channels",
@@ -357,22 +402,22 @@
   {
     "path": "/integrations/install/{}",
     "file": "frontend/src/api/integrations.ts",
-    "line": 133
+    "line": 125
   },
   {
     "path": "/integrations/market",
     "file": "frontend/src/api/integrations.ts",
-    "line": 129
+    "line": 121
   },
   {
     "path": "/integrations/uninstall/{}",
     "file": "frontend/src/api/integrations.ts",
-    "line": 137
+    "line": 129
   },
   {
     "path": "/js-signature",
     "file": "frontend/src/api/integrations.ts",
-    "line": 254
+    "line": 246
   },
   {
     "path": "/js-signature?{}",
@@ -387,22 +432,22 @@
   {
     "path": "/messages/read-all",
     "file": "frontend/src/pages/MessagesInbox.tsx",
-    "line": 118
+    "line": 125
   },
   {
     "path": "/messages/unread-count",
     "file": "frontend/src/components/NotificationBell.tsx",
-    "line": 13
+    "line": 12
   },
   {
     "path": "/messages/{}/read",
     "file": "frontend/src/pages/MessagesInbox.tsx",
-    "line": 113
+    "line": 117
   },
   {
     "path": "/messages?",
     "file": "frontend/src/pages/MessagesInbox.tsx",
-    "line": 106
+    "line": 110
   },
   {
     "path": "/org/units",
@@ -507,42 +552,42 @@
   {
     "path": "/views?collection={}",
     "file": "frontend/src/pages/CollectionDetail.tsx",
-    "line": 34
+    "line": 104
   },
   {
     "path": "/wechat/auth-url",
     "file": "frontend/src/api/integrations.ts",
-    "line": 216
+    "line": 208
   },
   {
     "path": "/wechat/callback",
     "file": "frontend/src/api/integrations.ts",
-    "line": 220
+    "line": 212
   },
   {
     "path": "/wechat/mini-program/login",
     "file": "frontend/src/api/integrations.ts",
-    "line": 224
+    "line": 216
   },
   {
     "path": "/wecom/auth-url",
     "file": "frontend/src/api/integrations.ts",
-    "line": 174
+    "line": 166
   },
   {
     "path": "/wecom/callback",
     "file": "frontend/src/api/integrations.ts",
-    "line": 178
+    "line": 170
   },
   {
     "path": "/wecom/message/send",
     "file": "frontend/src/api/integrations.ts",
-    "line": 186
+    "line": 178
   },
   {
     "path": "/wecom/sync-contacts",
     "file": "frontend/src/api/integrations.ts",
-    "line": 182
+    "line": 174
   },
   {
     "path": "/wiki/blocks/batch-upsert",

@@ -1,6 +1,36 @@
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
+import {
+  LayoutDashboard,
+  Bell,
+  CheckSquare,
+  FolderKanban,
+  BookOpen,
+  MessageCircle,
+  Users,
+  Building2,
+  Table2,
+  Workflow,
+  Bot,
+  Database,
+  Settings,
+  ShieldCheck,
+  FileText,
+  ChevronDown,
+  ChevronRight,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  LogOut,
+  User as UserIcon,
+  Globe,
+  KeyRound,
+  Boxes,
+  Languages,
+  type LucideIcon,
+} from 'lucide-react';
 import { useAuthStore } from '@/stores/auth';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { disconnectStomp } from '@/lib/stompClient';
@@ -9,29 +39,165 @@ import { NotificationBell } from '@/components/NotificationBell';
 import { EmbeddedSdkProvider } from '@/components/EmbeddedSdkProvider';
 import { useTranslation } from 'react-i18next';
 import { changeLanguage } from '@/i18n';
+import apiClient from '@/api/client';
+import type { CollectionMeta } from '@/types/collection';
 
 /** AppLayout 内部的 QueryClient（测试覆盖用） */
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: Infinity } },
 });
 
-/** 移动端底部导航 — 固定 6 个高频入口（用 labelKey 而非 label，渲染时再 t()） */
+/** 移动端底部导航 */
 const MOBILE_BOTTOM_NAV = [
-  { path: '/workbench', labelKey: 'im.workbench', icon: '🏠' },
-  { path: '/im', labelKey: 'im.messages', icon: '💬' },
-  { path: '/wiki/kb', labelKey: 'im.wiki', icon: '📚' },
-  { path: '/projects', labelKey: 'im.projects', icon: '📋' },
-  { path: '/admin/automations', labelKey: 'im.automations', icon: '⚙️' },
-  { path: '/profile', labelKey: 'im.profile', icon: '👤' },
+  { path: '/home', label: '工作台', icon: LayoutDashboard },
+  { path: '/approvals', label: '审批', icon: CheckSquare },
+  { path: '/im', label: '消息', icon: MessageCircle },
+  { path: '/wiki/kb', label: '知识库', icon: BookOpen },
+  { path: '/profile', label: '我的', icon: UserIcon },
 ];
 
+interface NavEntry {
+  path: string;
+  labelZh: string;
+  labelEn: string;
+  icon: LucideIcon;
+  exact?: boolean;
+}
+
+const DAILY_NAV: NavEntry[] = [
+  { path: '/home', labelZh: '工作台', labelEn: 'Workbench', icon: LayoutDashboard },
+  { path: '/apps', labelZh: '业务应用', labelEn: 'Business Apps', icon: Table2 },
+  { path: '/approvals', labelZh: '审批中心', labelEn: 'Approvals', icon: CheckSquare },
+  { path: '/messages', labelZh: '通知中心', labelEn: 'Notifications', icon: Bell },
+  { path: '/projects', labelZh: '项目协作', labelEn: 'Projects', icon: FolderKanban },
+  { path: '/wiki/kb', labelZh: '知识库', labelEn: 'Knowledge Base', icon: BookOpen },
+  { path: '/im', labelZh: '即时通讯', labelEn: 'Messages', icon: MessageCircle },
+  { path: '/directory', labelZh: '通讯录', labelEn: 'Contacts', icon: Users },
+];
+
+const ADMIN_GROUPS: { titleZh: string; titleEn: string; items: NavEntry[] }[] = [
+  {
+    titleZh: '数据与表单',
+    titleEn: 'Data & Forms',
+    items: [
+      { path: '/designer/schemas', labelZh: '数据模型', labelEn: 'Data Models', icon: Database },
+      { path: '/designer/form-templates', labelZh: '表单模板', labelEn: 'Form Templates', icon: Table2 },
+      { path: '/designer/views', labelZh: '视图管理', labelEn: 'Views', icon: LayoutDashboard },
+      { path: '/admin/er', labelZh: 'ER 图', labelEn: 'ER Diagram', icon: Boxes },
+    ],
+  },
+  {
+    titleZh: '流程与智能',
+    titleEn: 'Automation',
+    items: [
+      { path: '/designer/workflows', labelZh: '工作流设计', labelEn: 'Workflows', icon: Workflow },
+      { path: '/designer/instances', labelZh: '流程实例', labelEn: 'Instances', icon: Workflow },
+      { path: '/agent', labelZh: 'AI 助手', labelEn: 'AI Assistant', icon: Bot },
+    ],
+  },
+  {
+    titleZh: '组织与权限',
+    titleEn: 'Org & Access',
+    items: [
+      { path: '/admin/users', labelZh: '用户管理', labelEn: 'Users', icon: Users },
+      { path: '/admin/org', labelZh: '组织结构', labelEn: 'Organization', icon: Building2 },
+      { path: '/admin/roles', labelZh: '角色管理', labelEn: 'Roles', icon: ShieldCheck },
+      { path: '/admin/acl', labelZh: '权限配置', labelEn: 'Permissions', icon: ShieldCheck },
+      { path: '/admin/row-acl', labelZh: '行级权限', labelEn: 'Row-level ACL', icon: ShieldCheck },
+    ],
+  },
+  {
+    titleZh: '系统运维',
+    titleEn: 'System',
+    items: [
+      { path: '/admin/audit', labelZh: '审计日志', labelEn: 'Audit Logs', icon: FileText },
+      { path: '/admin/notifications', labelZh: '通知渠道', labelEn: 'Notify Channels', icon: Settings },
+      { path: '/admin/integrations', labelZh: '集成市场', labelEn: 'Integrations', icon: Boxes },
+      { path: '/admin/alerts', labelZh: '告警中心', labelEn: 'Alert Center', icon: Bell },
+    ],
+  },
+];
+
+function matchPath(pathname: string, target: string, exact?: boolean) {
+  if (exact) return pathname === target;
+  return pathname === target || pathname.startsWith(target + '/');
+}
+
 export function AppLayout() {
-  const { user, clear, switchTenant } = useAuthStore();
+  const { user, clear, switchTenant, mustChangePassword, setMustChangePassword } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
   const [switching, setSwitching] = useState(false);
+  const [siderCollapsed, setSiderCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [adminExpanded, setAdminExpanded] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const isMobile = useIsMobile();
-  const { i18n, t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isZh = !i18n.language?.startsWith('en');
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const roles = user?.roles ?? [];
+  const isAdmin = roles.some(r => /admin/i.test(r));
+  const adminPathActive = ADMIN_GROUPS.some(g =>
+    g.items.some(it => matchPath(location.pathname, it.path)),
+  );
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    if (user && mustChangePassword && location.pathname !== '/change-password') {
+      navigate('/change-password', { replace: true });
+    }
+  }, [location.pathname, user, mustChangePassword, navigate]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (user && !mustChangePassword) {
+      apiClient.get<{ data?: { must_change_password?: boolean } }>('/auth/me')
+        .then(r => {
+          if (!cancelled && r?.data?.must_change_password) {
+            setMustChangePassword(true);
+            navigate('/change-password', { replace: true });
+          }
+        })
+        .catch(() => {});
+    }
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (adminPathActive) setAdminExpanded(true);
+  }, [adminPathActive]);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUserMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [userMenuOpen]);
+
+  // 侧边栏展示前 6 个业务表，让用户直接点进常用数据
+  const { data: collections } = useQuery({
+    queryKey: ['collections', 'sidebar'],
+    queryFn: async () => {
+      const r = await apiClient.get<{ code: number; data: CollectionMeta[] }>('/collections');
+      const list = Array.isArray(r) ? (r as CollectionMeta[]) : (r?.data ?? []);
+      return list.filter(c => !/^smoke/i.test(c.name)).slice(0, 6);
+    },
+    staleTime: 60_000,
+    enabled: Boolean(user),
+  });
 
   const handleLogout = () => {
     disconnectStomp();
@@ -39,225 +205,420 @@ export function AppLayout() {
     navigate('/login');
   };
 
-  const navItems = [
-    { path: '/home', labelKey: 'nav.home' },
-    { path: '/designer/schemas', labelKey: 'nav.tables' },
-    { path: '/designer/form-templates', labelKey: 'nav.formTemplates' },
-    { path: '/wiki/kb', labelKey: 'nav.wiki' },
-    { path: '/im', labelKey: 'nav.im' },
-    { path: '/projects', labelKey: 'nav.projects' },
-    { path: '/directory', labelKey: 'nav.directory' },
-    { path: '/approvals', labelKey: 'nav.approvals' },
-    { path: '/designer/workflows', labelKey: 'nav.workflows' },
-    { path: '/agent', labelKey: 'nav.agent' },
-    { path: '/admin/users', labelKey: 'nav.users' },
-    { path: '/admin/org', labelKey: 'nav.orgStructure' },
-    { path: '/admin/roles', labelKey: 'nav.roles' },
-    { path: '/admin/acl', labelKey: 'nav.permissions' },
-    { path: '/admin/audit', labelKey: 'nav.audit' },
-    { path: '/admin/row-acl', labelKey: 'nav.rowAcl' },
-    { path: '/admin/er', labelKey: 'nav.er' },
-    { path: '/admin/integrations', labelKey: 'nav.integrations' },
-    { path: '/admin/notifications', labelKey: 'nav.notifications' },
-    { path: '/swagger', labelKey: 'nav.apiDocs', external: 'http://localhost:8080/swagger-ui/index.html' },
-    { path: '/messages', labelKey: 'nav.inAppMessages' },
-    { path: '/profile', labelKey: 'nav.profile' },
-  ];
+  const currentTitle = (() => {
+    for (const it of DAILY_NAV) {
+      if (matchPath(location.pathname, it.path)) return isZh ? it.labelZh : it.labelEn;
+    }
+    for (const g of ADMIN_GROUPS) {
+      for (const it of g.items) {
+        if (matchPath(location.pathname, it.path)) return isZh ? it.labelZh : it.labelEn;
+      }
+    }
+    if (location.pathname.startsWith('/profile')) return isZh ? '个人中心' : 'Profile';
+    if (location.pathname.startsWith('/designer/collections/')) return isZh ? '业务数据表' : 'Business Table';
+    return 'DBCool';
+  })();
+
+  const renderNavLink = (it: NavEntry) => {
+    const Icon = it.icon;
+    const active = matchPath(location.pathname, it.path, it.exact);
+    return (
+      <Link
+        key={it.path}
+        to={it.path}
+        className={`nav-item${active ? ' nav-item-active' : ''}`}
+        aria-current={active ? 'page' : undefined}
+      >
+        <Icon size={17} strokeWidth={active ? 2.2 : 1.8} style={{ flexShrink: 0 }} />
+        <span>{isZh ? it.labelZh : it.labelEn}</span>
+      </Link>
+    );
+  };
+
+  const brandLogo = (
+    <div
+      style={{
+        width: 32,
+        height: 32,
+        borderRadius: 8,
+        background: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        boxShadow: '0 2px 6px rgba(37,99,235,0.25)',
+        flexShrink: 0,
+      }}
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+        <rect x="3" y="3" width="7.5" height="7.5" rx="2" fill="#fff" />
+        <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" fill="#fff" opacity="0.85" />
+        <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" fill="#fff" opacity="0.85" />
+        <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" fill="#fff" />
+      </svg>
+    </div>
+  );
 
   return (
-    // 全局注入钉钉/企微/微信/飞书 JS-SDK：普通浏览器不执行任何逻辑
     <EmbeddedSdkProvider>
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-      <header className="app-header">
-        <div style={{ display: 'flex', gap: 24, alignItems: 'center' }}>
-          <strong style={{ fontSize: 18, letterSpacing: '0.5px' }}>🛠 NocoBase</strong>
-          {navItems.map((item) => {
-            const active = !item.external && location.pathname.startsWith(item.path);
-            if (item.external) {
-              return (
-                <a
-                  key={item.path}
-                  href={item.external}
-                  target="_blank"
-                  rel="noreferrer"
+      <div className="app-shell">
+        {/* 移动端遮罩 */}
+        <div
+          className={`sider-backdrop${mobileMenuOpen ? ' sider-backdrop-visible' : ''}`}
+          onClick={() => setMobileMenuOpen(false)}
+        />
+
+        {/* 左侧导航栏 */}
+        <aside
+          className={`app-sider${mobileMenuOpen ? ' app-sider-open' : ''}`}
+          style={!isMobile && siderCollapsed ? { transform: 'translateX(-100%)' } : undefined}
+          aria-label="主导航"
+        >
+          <div className="app-sider-brand">
+            {brandLogo}
+            <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
+              <span style={{ fontSize: 19, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em' }}>DBCool</span>
+              <span style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 2 }}>
+                {isZh ? '业务协同平台' : 'Business Suite'}
+              </span>
+            </div>
+          </div>
+
+          <nav className="app-sider-nav">
+            <div style={{ padding: '4px 0 2px' }}>
+              {DAILY_NAV.map(renderNavLink)}
+            </div>
+
+            {collections && collections.length > 0 && (
+              <div>
+                <div className="nav-group-title">{isZh ? '常用数据表' : 'MY TABLES'}</div>
+                {collections.map((c) => {
+                  const to = `/designer/collections/${c.name}`;
+                  const active = location.pathname.startsWith(to);
+                  return (
+                    <Link key={c.id || c.name} to={to} className={`nav-item${active ? ' nav-item-active' : ''}`}>
+                      <Table2 size={16} strokeWidth={1.8} style={{ flexShrink: 0 }} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.title || c.name}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </nav>
+
+          {/* 管理后台收口在左下角（仅管理员可见） */}
+          <div className="app-sider-footer">
+            {isAdmin && (
+              <div style={{ marginBottom: 4 }}>
+                <button
+                  type="button"
+                  className={`nav-item${adminPathActive ? ' nav-item-active' : ''}`}
+                  onClick={() => setAdminExpanded(v => !v)}
+                  aria-expanded={adminExpanded}
+                >
+                  <Settings size={17} style={{ flexShrink: 0 }} />
+                  <span style={{ flex: 1 }}>{isZh ? '管理后台' : 'Admin Console'}</span>
+                  {adminExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                </button>
+                {adminExpanded && (
+                  <div style={{ paddingLeft: 8, marginTop: 2 }}>
+                    {ADMIN_GROUPS.map((g) => (
+                      <div key={g.titleZh}>
+                        <div className="nav-group-title" style={{ padding: '8px 12px 4px', fontSize: 10.5 }}>
+                          {isZh ? g.titleZh : g.titleEn}
+                        </div>
+                        {g.items.map(renderNavLink)}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            <Link to="/profile" className={`nav-item${location.pathname.startsWith('/profile') ? ' nav-item-active' : ''}`}>
+              <UserIcon size={17} style={{ flexShrink: 0 }} />
+              <span>{isZh ? '个人中心' : 'Profile'}</span>
+            </Link>
+          </div>
+        </aside>
+
+        {/* 右侧主体 */}
+        <div className={`app-body${!isMobile && siderCollapsed ? ' app-body-collapsed' : ''}`}>
+          <header className="app-header" style={{ padding: '0 20px', gap: 16, position: 'sticky' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 12, minWidth: 0, flexShrink: 1, overflow: 'hidden' }}>
+              <button
+                type="button"
+                aria-label={isZh ? '切换侧边栏' : 'Toggle sidebar'}
+                onClick={() => {
+                  if (isMobile) setMobileMenuOpen(v => !v);
+                  else setSiderCollapsed(v => !v);
+                }}
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 8,
+                  border: 'none',
+                  background: 'transparent',
+                  color: 'var(--color-text-secondary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                {isMobile ? (
+                  <Menu size={20} />
+                ) : siderCollapsed ? (
+                  <PanelLeftOpen size={20} />
+                ) : (
+                  <PanelLeftClose size={20} />
+                )}
+              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, whiteSpace: 'nowrap', minWidth: 0, overflow: 'hidden' }}>
+                {!isMobile && <Link to="/home" style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>DBCool</Link>}
+                {!isMobile && <span style={{ color: 'var(--color-text-disabled)' }}>/</span>}
+                <strong style={{ color: 'var(--color-text-primary)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{currentTitle}</strong>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 10, flexShrink: 0 }}>
+              <GlobalSearchPanel />
+              <NotificationBell />
+
+              <div ref={userMenuRef} style={{ position: 'relative', marginLeft: 2 }}>
+                <button
+                  type="button"
+                  onClick={() => setUserMenuOpen(v => !v)}
+                  aria-haspopup="menu"
+                  aria-expanded={userMenuOpen}
                   style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: isMobile ? 2 : 8,
+                    padding: isMobile ? 4 : '4px 8px 4px 4px',
+                    borderRadius: 999,
+                    border: '1px solid transparent',
+                    background: userMenuOpen ? '#f1f5f9' : 'transparent',
+                    cursor: 'pointer',
                     color: 'var(--color-text-primary)',
-                    textDecoration: 'none',
-                    padding: '4px 8px',
-                    borderRadius: 'var(--radius-sm)',
-                    background: 'transparent',
-                    borderLeft: '2px solid var(--color-bg-tertiary)',
-                    marginLeft: 8,
-                    transition: 'all var(--transition-fast)',
-                  }}
-                  onMouseEnter={(e) => {
-                    (e.currentTarget as HTMLElement).style.background = 'var(--color-border-light)';
-                  }}
-                  onMouseLeave={(e) => {
-                    (e.currentTarget as HTMLElement).style.background = 'transparent';
                   }}
                 >
-                  {t(item.labelKey)} ↗
-                </a>
-              );
-            }
-            return (
-              <Link
-                key={item.path}
-                to={item.path}
-                style={{
-                  color: 'var(--color-text-primary)',
-                  textDecoration: 'none',
-                  padding: '4px 8px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: active ? 'rgba(99, 102, 241, 0.2)' : 'transparent',
-                  transition: 'all var(--transition-fast)',
-                  borderBottom: active ? '2px solid var(--color-primary-500)' : '2px solid transparent',
-                }}
-              >
-                {t(item.labelKey)}
-              </Link>
-            );
-          })}
-        </div>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <GlobalSearchPanel />
-          <NotificationBell />
-          <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-            {user?.username ?? t('im.guest')}({user?.roles.join(', ') ?? t('im.noRole')})
-          </span>
-          {user && (
-            <button
-              onClick={() => setSwitching(true)}
+                  <span
+                    style={{
+                      width: 30,
+                      height: 30,
+                      borderRadius: '50%',
+                      background: 'linear-gradient(135deg, #2563eb, #60a5fa)',
+                      color: '#ffffff',
+                      fontSize: 13,
+                      fontWeight: 600,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {(user?.username ?? t('im.guest')).slice(0, 1).toUpperCase()}
+                  </span>
+                  {!isMobile && (
+                    <span style={{ fontSize: 13, fontWeight: 500, maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {user?.username ?? t('im.guest')}
+                    </span>
+                  )}
+                  <ChevronDown size={14} color="var(--color-text-muted)" />
+                </button>
+
+                {userMenuOpen && (
+                  <div
+                    role="menu"
+                    style={{
+                      position: 'absolute',
+                      right: 0,
+                      top: 'calc(100% + 8px)',
+                      width: 248,
+                      background: '#ffffff',
+                      borderRadius: 12,
+                      border: '1px solid var(--color-border-light)',
+                      boxShadow: '0 12px 32px rgba(15,23,42,0.14)',
+                      padding: 6,
+                      zIndex: 500,
+                    }}
+                  >
+                    <div style={{ padding: '10px 12px 12px', borderBottom: '1px solid var(--color-border-light)', marginBottom: 4 }}>
+                      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                        {user?.username ?? t('im.guest')}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 4 }}>
+                        {isZh ? '工作空间：' : 'Workspace: '}
+                        {user?.tenant_id === 'tenant_default' || !user?.tenant_id
+                          ? (isZh ? '默认组织' : 'Default Org')
+                          : user.tenant_id}
+                      </div>
+                      {roles.length > 0 && (
+                        <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                          {roles.map(r => (
+                            <span
+                              key={r}
+                              style={{
+                                fontSize: 11,
+                                padding: '1px 7px',
+                                borderRadius: 4,
+                                background: '#eff6ff',
+                                color: '#1d4ed8',
+                              }}
+                            >
+                              {r === 'admin' || r === 'ROLE_ADMIN' ? (isZh ? '管理员' : 'Admin') : r}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="nav-item"
+                      onClick={() => { setUserMenuOpen(false); navigate('/profile'); }}
+                    >
+                      <UserIcon size={16} />
+                      <span>{isZh ? '个人中心' : 'Profile'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="nav-item"
+                      onClick={() => { setUserMenuOpen(false); navigate('/change-password'); }}
+                    >
+                      <KeyRound size={16} />
+                      <span>{isZh ? '修改密码' : 'Change password'}</span>
+                    </button>
+
+                    {user && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="nav-item"
+                        onClick={() => { setUserMenuOpen(false); setSwitching(true); }}
+                      >
+                        <Globe size={16} />
+                        <span>{isZh ? '切换工作空间' : 'Switch workspace'}</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="nav-item"
+                      onClick={() => changeLanguage(isZh ? 'en-US' : 'zh-CN')}
+                    >
+                      <Languages size={16} />
+                      <span>{isZh ? '切换为 English' : '切换为中文'}</span>
+                    </button>
+
+                    <div style={{ height: 1, background: 'var(--color-border-light)', margin: '4px 6px' }} />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="nav-item"
+                      onClick={handleLogout}
+                      style={{ color: '#dc2626' }}
+                    >
+                      <LogOut size={16} />
+                      <span>{t('im.logout')}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </header>
+
+          <QueryClientProvider client={queryClient}>
+            <main className="app-main">
+              <Outlet />
+            </main>
+          </QueryClientProvider>
+
+          {isMobile && (
+            <nav
+              className="app-footer"
               style={{
-                padding: '6px 14px',
-                background: 'var(--color-primary-500)',
-                color: 'var(--color-text-primary)',
-                border: 'none',
-                borderRadius: 'var(--radius-sm)',
-                cursor: 'pointer',
-                fontSize: 12,
-                fontWeight: 500,
-                transition: 'all var(--transition-fast)',
-                boxShadow: 'var(--shadow-glow)',
-              }}
-              onMouseEnter={(e) => {
-                (e.currentTarget as HTMLElement).style.background = 'var(--color-primary-600)';
-              }}
-              onMouseLeave={(e) => {
-                (e.currentTarget as HTMLElement).style.background = 'var(--color-primary-500)';
+                display: 'flex',
+                padding: 0,
+                background: '#ffffff',
+                borderTop: '1px solid var(--color-border-light)',
+                position: 'fixed',
+                left: 0,
+                right: 0,
+                bottom: 0,
+                zIndex: 250,
               }}
             >
-              {t('im.switchApp')} ({user.tenant_id})
-            </button>
+              {MOBILE_BOTTOM_NAV.map((item) => {
+                const Icon = item.icon;
+                const active = matchPath(location.pathname, item.path);
+                return (
+                  <button
+                    key={item.path}
+                    onClick={() => navigate(item.path)}
+                    aria-label={item.label}
+                    aria-current={active ? 'page' : undefined}
+                    style={{
+                      flex: 1,
+                      background: 'none',
+                      border: 'none',
+                      color: active ? 'var(--color-primary-500)' : 'var(--color-text-muted)',
+                      cursor: 'pointer',
+                      padding: '6px 4px',
+                      minHeight: 52,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 2,
+                      fontSize: 11,
+                      fontWeight: active ? 600 : 400,
+                    }}
+                  >
+                    <Icon size={19} />
+                    {item.label}
+                  </button>
+                );
+              })}
+            </nav>
           )}
-          <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
-            {['zh-CN', 'en-US'].map((lang) => (
-              <button
-                key={lang}
-                onClick={() => changeLanguage(lang as 'zh-CN' | 'en-US')}
-                style={{
-                  padding: '6px 10px',
-                  background: i18n.language === lang ? 'var(--color-primary-500)' : 'var(--color-bg-secondary)',
-                  color: i18n.language === lang ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
-                  border: '1px solid var(--color-border-light)',
-                  borderRadius: 'var(--radius-sm)',
-                  cursor: 'pointer',
-                  fontSize: 12,
-                  fontWeight: 500,
-                  transition: 'all var(--transition-fast)',
-                }}
-              >
-                {lang === 'zh-CN' ? t('im.langZh') : t('im.langEn')}
-              </button>
-            ))}
-          </div>
-          <button
-            onClick={handleLogout}
-            style={{
-              padding: '6px 14px',
-              background: 'var(--color-error)',
-              color: 'var(--color-text-primary)',
-              border: 'none',
-              borderRadius: 'var(--radius-sm)',
-              cursor: 'pointer',
-              fontSize: 12,
-              fontWeight: 500,
-              transition: 'all var(--transition-fast)',
-            }}
-            onMouseEnter={(e) => {
-              (e.currentTarget as HTMLElement).style.opacity = '0.85';
-            }}
-            onMouseLeave={(e) => {
-              (e.currentTarget as HTMLElement).style.opacity = '1';
-            }}
-          >
-            {t('im.logout')}
-          </button>
         </div>
-      </header>
-      <QueryClientProvider client={queryClient}>
-        <main className="app-main">
-          <Outlet />
-        </main>
-      </QueryClientProvider>
+      </div>
 
-      {/* 移动端底部导航 (768px 以下) */}
-      {isMobile && (
-        <nav className="app-footer" style={{ display: 'flex', borderTop: '1px solid var(--color-border)' }}>
-          {MOBILE_BOTTOM_NAV.map((item) => {
-            const active = location.pathname.startsWith(item.path);
-            return (
-              <button
-                key={item.path}
-                onClick={() => navigate(item.path)}
-                aria-label={t(item.labelKey)}
-                aria-current={active ? 'page' : undefined}
-                // 触控区 ≥44px（WCAG 2.5.8 AA）
-                style={{
-                  flex: 1,
-                  background: 'none',
-                  border: 'none',
-                  color: active ? 'var(--color-primary-400)' : 'var(--color-text-muted)',
-                  cursor: 'pointer',
-                  padding: '8px 4px',
-                  minHeight: 44,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: 2,
-                  fontSize: 10,
-                  fontWeight: active ? 600 : 400,
-                  transition: 'all var(--transition-fast)',
-                }}
-              >
-                <span style={{ fontSize: 20 }}>{item.icon}</span>
-                {t(item.labelKey)}
-              </button>
-            );
-          })}
-        </nav>
-      )}
-
-      {/* 应用切换弹窗 */}
+      {/* 切换组织弹窗 */}
       {switching && user && (
         <div
           role="dialog"
+          onClick={() => setSwitching(false)}
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'var(--glass-bg-strong)',
-            backdropFilter: 'blur(8px)',
+            background: 'rgba(15, 23, 42, 0.35)',
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
             zIndex: 1000,
+            padding: 16,
           }}
         >
-          <div className="glass-strong" style={{ padding: 24, width: 400 }}>
-            <h3 style={{ marginTop: 0, color: 'var(--color-text-primary)' }}>{t('im.switchApp')}</h3>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#ffffff',
+              padding: 24,
+              width: 420,
+              maxWidth: '100%',
+              borderRadius: 14,
+              boxShadow: '0 20px 48px rgba(15,23,42,0.2)',
+            }}
+          >
+            <h3 style={{ marginTop: 0, marginBottom: 8, color: 'var(--color-text-primary)' }}>
+              {isZh ? '切换工作空间' : t('im.switchApp')}
+            </h3>
             <p style={{ color: 'var(--color-text-muted)', fontSize: 13, margin: 0 }}>
-              {t('im.switchAppHint')}
+              {isZh ? '选择要进入的组织工作空间，切换后页面将重新加载。' : t('im.switchAppHint')}
             </p>
             <TenantSwitcher
               currentTenantId={user.tenant_id}
@@ -270,7 +631,6 @@ export function AppLayout() {
           </div>
         </div>
       )}
-    </div>
     </EmbeddedSdkProvider>
   );
 }
@@ -312,7 +672,7 @@ function TenantSwitcher({
   return (
     <div style={{ marginTop: 12 }}>
       {error && (
-        <div style={{ padding: 8, background: 'var(--color-error)', color: 'var(--color-error)', borderRadius: 'var(--radius-sm)', fontSize: 12 }}>
+        <div style={{ padding: 8, background: '#fef2f2', color: '#dc2626', borderRadius: 'var(--radius-sm)', fontSize: 12 }}>
           {error}
         </div>
       )}
@@ -322,31 +682,42 @@ function TenantSwitcher({
         <p style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>{t('im.noApps')}</p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {tenants.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => onSelect(t.id)}
-              style={{
-                padding: '8px 12px',
-                background: t.id === currentTenantId ? 'var(--color-primary-500)' : 'var(--glass-bg-light)',
-                color: t.id === currentTenantId ? 'var(--color-primary-300)' : 'var(--color-text-primary)',
-                border: `1px solid ${t.id === currentTenantId ? 'var(--color-primary-500)' : 'var(--color-border-light)'}`,
-                borderRadius: 'var(--radius-md)',
-                cursor: 'pointer',
-                textAlign: 'left',
-                fontSize: 13,
-                transition: 'all var(--transition-fast)',
-              }}
-            >
-              {t.id === currentTenantId ? '✓ ' : ''}
-              <strong>{t.name}</strong>
-              <span style={{ color: 'var(--color-text-muted)', marginLeft: 8, fontSize: 11 }}>({t.id})</span>
-            </button>
-          ))}
+          {tenants.map((tn) => {
+            const isCurrent = tn.id === currentTenantId;
+            const friendlyName = tn.id === 'tenant_default' ? `${tn.name}（默认）` : tn.name;
+            return (
+              <button
+                key={tn.id}
+                onClick={() => onSelect(tn.id)}
+                style={{
+                  padding: '10px 12px',
+                  background: isCurrent ? '#eff6ff' : '#f8fafc',
+                  color: isCurrent ? 'var(--color-primary-600)' : 'var(--color-text-primary)',
+                  border: `1px solid ${isCurrent ? 'var(--color-primary-500)' : 'var(--color-border-light)'}`,
+                  borderRadius: 'var(--radius-md)',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  fontSize: 13,
+                }}
+              >
+                <strong>{isCurrent ? '✓ ' : ''}{friendlyName}</strong>
+              </button>
+            );
+          })}
         </div>
       )}
-      <div style={{ marginTop: 12, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-        <button onClick={onClose} style={{ padding: '6px 14px', background: 'var(--color-bg-tertiary)', color: 'var(--color-text-primary)', border: 'none', borderRadius: 'var(--radius-sm)', cursor: 'pointer' }}>
+      <div style={{ marginTop: 14, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <button
+          onClick={onClose}
+          style={{
+            padding: '6px 14px',
+            background: '#f1f5f9',
+            color: 'var(--color-text-primary)',
+            border: 'none',
+            borderRadius: 'var(--radius-sm)',
+            cursor: 'pointer',
+          }}
+        >
           {t('im.close')}
         </button>
       </div>

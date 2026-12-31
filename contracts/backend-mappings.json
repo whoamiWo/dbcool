@@ -193,10 +193,34 @@
   },
   {
     "class": "ApprovalController",
+    "method": "DELETE",
+    "path": "/api/approvals/templates/{id}",
+    "file": "backend-java/src/main/java/com/nocobase/approval/ApprovalController.java",
+    "line": 175,
+    "stack": "java"
+  },
+  {
+    "class": "ApprovalController",
+    "method": "GET",
+    "path": "/api/approvals/assignees",
+    "file": "backend-java/src/main/java/com/nocobase/approval/ApprovalController.java",
+    "line": 119,
+    "stack": "java"
+  },
+  {
+    "class": "ApprovalController",
     "method": "GET",
     "path": "/api/approvals/cc",
     "file": "backend-java/src/main/java/com/nocobase/approval/ApprovalController.java",
-    "line": 79,
+    "line": 111,
+    "stack": "java"
+  },
+  {
+    "class": "ApprovalController",
+    "method": "GET",
+    "path": "/api/approvals/ledger/{collection}/export",
+    "file": "backend-java/src/main/java/com/nocobase/approval/ApprovalController.java",
+    "line": 142,
     "stack": "java"
   },
   {
@@ -204,7 +228,7 @@
     "method": "GET",
     "path": "/api/approvals/mine",
     "file": "backend-java/src/main/java/com/nocobase/approval/ApprovalController.java",
-    "line": 65,
+    "line": 97,
     "stack": "java"
   },
   {
@@ -212,7 +236,7 @@
     "method": "GET",
     "path": "/api/approvals/templates",
     "file": "backend-java/src/main/java/com/nocobase/approval/ApprovalController.java",
-    "line": 30,
+    "line": 50,
     "stack": "java"
   },
   {
@@ -220,7 +244,7 @@
     "method": "GET",
     "path": "/api/approvals/todo",
     "file": "backend-java/src/main/java/com/nocobase/approval/ApprovalController.java",
-    "line": 72,
+    "line": 104,
     "stack": "java"
   },
   {
@@ -228,7 +252,15 @@
     "method": "GET",
     "path": "/api/approvals/{id}",
     "file": "backend-java/src/main/java/com/nocobase/approval/ApprovalController.java",
-    "line": 86,
+    "line": 159,
+    "stack": "java"
+  },
+  {
+    "class": "ApprovalController",
+    "method": "PATCH",
+    "path": "/api/approvals/templates/{id}",
+    "file": "backend-java/src/main/java/com/nocobase/approval/ApprovalController.java",
+    "line": 74,
     "stack": "java"
   },
   {
@@ -236,7 +268,7 @@
     "method": "POST",
     "path": "/api/approvals",
     "file": "backend-java/src/main/java/com/nocobase/approval/ApprovalController.java",
-    "line": 56,
+    "line": 84,
     "stack": "java"
   },
   {
@@ -244,7 +276,7 @@
     "method": "POST",
     "path": "/api/approvals/templates/from-preset",
     "file": "backend-java/src/main/java/com/nocobase/approval/ApprovalController.java",
-    "line": 45,
+    "line": 61,
     "stack": "java"
   },
   {
@@ -252,7 +284,15 @@
     "method": "POST",
     "path": "/api/approvals/{id}/cancel",
     "file": "backend-java/src/main/java/com/nocobase/approval/ApprovalController.java",
-    "line": 94,
+    "line": 167,
+    "stack": "java"
+  },
+  {
+    "class": "ApprovalController",
+    "method": "POST",
+    "path": "/api/approvals/{id}/external-push/retry",
+    "file": "backend-java/src/main/java/com/nocobase/approval/ApprovalController.java",
+    "line": 151,
     "stack": "java"
   },
   {
@@ -284,7 +324,7 @@
     "method": "GET",
     "path": "/api/attachments/thumbnail",
     "file": "backend-java/src/main/java/com/nocobase/attachment/AttachmentController.java",
-    "line": 212,
+    "line": 213,
     "stack": "java"
   },
   {
@@ -316,7 +356,7 @@
     "method": "GET",
     "path": "/api/auth/me",
     "file": "backend-java/src/main/java/com/nocobase/auth/AuthController.java",
-    "line": 251,
+    "line": 300,
     "stack": "java"
   },
   {
@@ -324,7 +364,7 @@
     "method": "POST",
     "path": "/api/auth/login",
     "file": "backend-java/src/main/java/com/nocobase/auth/AuthController.java",
-    "line": 66,
+    "line": 72,
     "stack": "java"
   },
   {
@@ -332,7 +372,7 @@
     "method": "POST",
     "path": "/api/auth/password",
     "file": "backend-java/src/main/java/com/nocobase/auth/AuthController.java",
-    "line": 221,
+    "line": 249,
     "stack": "java"
   },
   {
@@ -340,7 +380,7 @@
     "method": "POST",
     "path": "/api/auth/refresh",
     "file": "backend-java/src/main/java/com/nocobase/auth/AuthController.java",
-    "line": 154,
+    "line": 176,
     "stack": "java"
   },
   {
@@ -596,7 +636,7 @@
     "method": "DELETE",
     "path": "/api/collections/{name}",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 232,
+    "line": 233,
     "stack": "java"
   },
   {
@@ -604,7 +644,7 @@
     "method": "DELETE",
     "path": "/api/collections/{name}/fields/{fieldName}",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 259,
+    "line": 260,
     "stack": "java"
   },
   {
@@ -612,7 +652,7 @@
     "method": "DELETE",
     "path": "/api/collections/{name}/records/batch",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 439,
+    "line": 440,
     "stack": "java"
   },
   {
@@ -620,7 +660,7 @@
     "method": "DELETE",
     "path": "/api/collections/{name}/records/{id}",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 615,
+    "line": 811,
     "stack": "java"
   },
   {
@@ -628,7 +668,7 @@
     "method": "DELETE",
     "path": "/api/collections/{name}/recycle",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 721,
+    "line": 917,
     "stack": "java"
   },
   {
@@ -636,7 +676,7 @@
     "method": "DELETE",
     "path": "/api/collections/{name}/recycle/{id}",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 698,
+    "line": 894,
     "stack": "java"
   },
   {
@@ -644,7 +684,7 @@
     "method": "GET",
     "path": "/api/collections",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 202,
+    "line": 203,
     "stack": "java"
   },
   {
@@ -652,7 +692,7 @@
     "method": "GET",
     "path": "/api/collections/_jobs/{jobId}",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 285,
+    "line": 286,
     "stack": "java"
   },
   {
@@ -660,7 +700,7 @@
     "method": "GET",
     "path": "/api/collections/{name}",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 211,
+    "line": 212,
     "stack": "java"
   },
   {
@@ -668,7 +708,7 @@
     "method": "GET",
     "path": "/api/collections/{name}/export",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 854,
+    "line": 1050,
     "stack": "java"
   },
   {
@@ -676,7 +716,7 @@
     "method": "GET",
     "path": "/api/collections/{name}/export-file",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 921,
+    "line": 1125,
     "stack": "java"
   },
   {
@@ -684,7 +724,7 @@
     "method": "GET",
     "path": "/api/collections/{name}/meta-versions",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 804,
+    "line": 1000,
     "stack": "java"
   },
   {
@@ -692,7 +732,7 @@
     "method": "GET",
     "path": "/api/collections/{name}/meta-versions/diff",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 823,
+    "line": 1019,
     "stack": "java"
   },
   {
@@ -700,7 +740,7 @@
     "method": "GET",
     "path": "/api/collections/{name}/meta-versions/{version}",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 813,
+    "line": 1009,
     "stack": "java"
   },
   {
@@ -708,7 +748,15 @@
     "method": "GET",
     "path": "/api/collections/{name}/records",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 468,
+    "line": 469,
+    "stack": "java"
+  },
+  {
+    "class": "CollectionController",
+    "method": "GET",
+    "path": "/api/collections/{name}/records/page",
+    "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
+    "line": 526,
     "stack": "java"
   },
   {
@@ -716,7 +764,7 @@
     "method": "GET",
     "path": "/api/collections/{name}/records/{id}",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 559,
+    "line": 755,
     "stack": "java"
   },
   {
@@ -724,7 +772,7 @@
     "method": "GET",
     "path": "/api/collections/{name}/records/{id}/versions",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 757,
+    "line": 953,
     "stack": "java"
   },
   {
@@ -732,7 +780,7 @@
     "method": "GET",
     "path": "/api/collections/{name}/recycle",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 650,
+    "line": 846,
     "stack": "java"
   },
   {
@@ -740,7 +788,7 @@
     "method": "PATCH",
     "path": "/api/collections/{name}",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 221,
+    "line": 222,
     "stack": "java"
   },
   {
@@ -748,7 +796,7 @@
     "method": "POST",
     "path": "/api/collections",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 151,
+    "line": 152,
     "stack": "java"
   },
   {
@@ -756,7 +804,7 @@
     "method": "POST",
     "path": "/api/collections/import-schema",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 173,
+    "line": 174,
     "stack": "java"
   },
   {
@@ -764,7 +812,7 @@
     "method": "POST",
     "path": "/api/collections/{name}/aggregate",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 1148,
+    "line": 1375,
     "stack": "java"
   },
   {
@@ -772,7 +820,7 @@
     "method": "POST",
     "path": "/api/collections/{name}/fields",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 248,
+    "line": 249,
     "stack": "java"
   },
   {
@@ -780,7 +828,7 @@
     "method": "POST",
     "path": "/api/collections/{name}/import",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 1010,
+    "line": 1214,
     "stack": "java"
   },
   {
@@ -788,7 +836,7 @@
     "method": "POST",
     "path": "/api/collections/{name}/meta-versions/{version}/rollback",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 834,
+    "line": 1030,
     "stack": "java"
   },
   {
@@ -796,7 +844,7 @@
     "method": "POST",
     "path": "/api/collections/{name}/records",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 341,
+    "line": 342,
     "stack": "java"
   },
   {
@@ -804,7 +852,7 @@
     "method": "POST",
     "path": "/api/collections/{name}/records/batch",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 377,
+    "line": 378,
     "stack": "java"
   },
   {
@@ -812,7 +860,7 @@
     "method": "POST",
     "path": "/api/collections/{name}/records/{id}/versions/{version}/restore",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 775,
+    "line": 971,
     "stack": "java"
   },
   {
@@ -820,7 +868,7 @@
     "method": "POST",
     "path": "/api/collections/{name}/recycle/{id}/restore",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 670,
+    "line": 866,
     "stack": "java"
   },
   {
@@ -828,7 +876,7 @@
     "method": "PUT",
     "path": "/api/collections/{name}/fields/{fieldName}",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 270,
+    "line": 271,
     "stack": "java"
   },
   {
@@ -836,7 +884,7 @@
     "method": "PUT",
     "path": "/api/collections/{name}/records/batch",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 402,
+    "line": 403,
     "stack": "java"
   },
   {
@@ -844,7 +892,7 @@
     "method": "PUT",
     "path": "/api/collections/{name}/records/{id}",
     "file": "backend-java/src/main/java/com/nocobase/meta/CollectionController.java",
-    "line": 585,
+    "line": 781,
     "stack": "java"
   },
   {
@@ -852,7 +900,7 @@
     "method": "GET",
     "path": "/api/crdt/conflicts/{docId}",
     "file": "backend-java/src/main/java/com/nocobase/realtime/CrdtConflictController.java",
-    "line": 66,
+    "line": 69,
     "stack": "java"
   },
   {
@@ -860,7 +908,7 @@
     "method": "POST",
     "path": "/api/crdt/rollback/{docId}",
     "file": "backend-java/src/main/java/com/nocobase/realtime/CrdtConflictController.java",
-    "line": 118,
+    "line": 124,
     "stack": "java"
   },
   {
@@ -882,17 +930,9 @@
   {
     "class": "DingTalkController",
     "method": "GET",
-    "path": "/api/dingtalk/approval-status",
-    "file": "backend-java/src/main/java/com/nocobase/integration/dingtalk/DingTalkController.java",
-    "line": 208,
-    "stack": "java"
-  },
-  {
-    "class": "DingTalkController",
-    "method": "GET",
     "path": "/api/dingtalk/auth-url",
     "file": "backend-java/src/main/java/com/nocobase/integration/dingtalk/DingTalkController.java",
-    "line": 83,
+    "line": 63,
     "stack": "java"
   },
   {
@@ -900,7 +940,7 @@
     "method": "GET",
     "path": "/api/dingtalk/config",
     "file": "backend-java/src/main/java/com/nocobase/integration/dingtalk/DingTalkController.java",
-    "line": 154,
+    "line": 134,
     "stack": "java"
   },
   {
@@ -908,7 +948,7 @@
     "method": "GET",
     "path": "/api/dingtalk/sync-status",
     "file": "backend-java/src/main/java/com/nocobase/integration/dingtalk/DingTalkController.java",
-    "line": 328,
+    "line": 255,
     "stack": "java"
   },
   {
@@ -916,7 +956,7 @@
     "method": "GET",
     "path": "/api/dingtalk/user-info",
     "file": "backend-java/src/main/java/com/nocobase/integration/dingtalk/DingTalkController.java",
-    "line": 163,
+    "line": 143,
     "stack": "java"
   },
   {
@@ -924,15 +964,7 @@
     "method": "GET",
     "path": "/api/dingtalk/user-mappings",
     "file": "backend-java/src/main/java/com/nocobase/integration/dingtalk/DingTalkController.java",
-    "line": 309,
-    "stack": "java"
-  },
-  {
-    "class": "DingTalkController",
-    "method": "POST",
-    "path": "/api/dingtalk/approval",
-    "file": "backend-java/src/main/java/com/nocobase/integration/dingtalk/DingTalkController.java",
-    "line": 219,
+    "line": 236,
     "stack": "java"
   },
   {
@@ -940,7 +972,7 @@
     "method": "POST",
     "path": "/api/dingtalk/approval-callback",
     "file": "backend-java/src/main/java/com/nocobase/integration/dingtalk/DingTalkController.java",
-    "line": 246,
+    "line": 187,
     "stack": "java"
   },
   {
@@ -948,7 +980,7 @@
     "method": "POST",
     "path": "/api/dingtalk/auth-url",
     "file": "backend-java/src/main/java/com/nocobase/integration/dingtalk/DingTalkController.java",
-    "line": 91,
+    "line": 71,
     "stack": "java"
   },
   {
@@ -956,7 +988,7 @@
     "method": "POST",
     "path": "/api/dingtalk/events",
     "file": "backend-java/src/main/java/com/nocobase/integration/dingtalk/DingTalkController.java",
-    "line": 359,
+    "line": 280,
     "stack": "java"
   },
   {
@@ -964,7 +996,7 @@
     "method": "POST",
     "path": "/api/dingtalk/login",
     "file": "backend-java/src/main/java/com/nocobase/integration/dingtalk/DingTalkController.java",
-    "line": 110,
+    "line": 90,
     "stack": "java"
   },
   {
@@ -972,7 +1004,7 @@
     "method": "POST",
     "path": "/api/dingtalk/logout",
     "file": "backend-java/src/main/java/com/nocobase/integration/dingtalk/DingTalkController.java",
-    "line": 184,
+    "line": 164,
     "stack": "java"
   },
   {
@@ -980,7 +1012,7 @@
     "method": "POST",
     "path": "/api/dingtalk/sync-org",
     "file": "backend-java/src/main/java/com/nocobase/integration/dingtalk/DingTalkController.java",
-    "line": 296,
+    "line": 210,
     "stack": "java"
   },
   {
@@ -1084,7 +1116,7 @@
     "method": "GET",
     "path": "/api/feishu/sync-status",
     "file": "backend-java/src/main/java/com/nocobase/integration/feishu/FeishuController.java",
-    "line": 137,
+    "line": 152,
     "stack": "java"
   },
   {
@@ -1100,7 +1132,7 @@
     "method": "POST",
     "path": "/api/feishu/message/reply",
     "file": "backend-java/src/main/java/com/nocobase/integration/feishu/FeishuController.java",
-    "line": 194,
+    "line": 209,
     "stack": "java"
   },
   {
@@ -1108,7 +1140,7 @@
     "method": "POST",
     "path": "/api/feishu/message/send",
     "file": "backend-java/src/main/java/com/nocobase/integration/feishu/FeishuController.java",
-    "line": 167,
+    "line": 182,
     "stack": "java"
   },
   {
@@ -1124,7 +1156,7 @@
     "method": "POST",
     "path": "/api/feishu/sync-org",
     "file": "backend-java/src/main/java/com/nocobase/integration/feishu/FeishuController.java",
-    "line": 126,
+    "line": 130,
     "stack": "java"
   },
   {
@@ -1692,7 +1724,7 @@
     "method": "GET",
     "path": "/api/admin/jwt-keys",
     "file": "backend-java/src/main/java/com/nocobase/auth/JwtKeyRotationController.java",
-    "line": 40,
+    "line": 52,
     "stack": "java"
   },
   {
@@ -1700,7 +1732,7 @@
     "method": "POST",
     "path": "/api/admin/jwt-keys/rotate",
     "file": "backend-java/src/main/java/com/nocobase/auth/JwtKeyRotationController.java",
-    "line": 52,
+    "line": 65,
     "stack": "java"
   },
   {
@@ -1788,7 +1820,7 @@
     "method": "GET",
     "path": "/api/messages/unread-count",
     "file": "backend-java/src/main/java/com/nocobase/workflow/MessageController.java",
-    "line": 114,
+    "line": 121,
     "stack": "java"
   },
   {
@@ -1796,7 +1828,7 @@
     "method": "POST",
     "path": "/api/messages/read-all",
     "file": "backend-java/src/main/java/com/nocobase/workflow/MessageController.java",
-    "line": 123,
+    "line": 130,
     "stack": "java"
   },
   {
@@ -1804,7 +1836,7 @@
     "method": "POST",
     "path": "/api/messages/{id}/read",
     "file": "backend-java/src/main/java/com/nocobase/workflow/MessageController.java",
-    "line": 96,
+    "line": 103,
     "stack": "java"
   },
   {
@@ -1853,6 +1885,22 @@
     "path": "/api/admin/notification-channels/{id}",
     "file": "backend-java/src/main/java/com/nocobase/notification/NotificationChannelController.java",
     "line": 54,
+    "stack": "java"
+  },
+  {
+    "class": "OidcAuthController",
+    "method": "GET",
+    "path": "/api/auth/oidc/config",
+    "file": "backend-java/src/main/java/com/nocobase/auth/oidc/OidcAuthController.java",
+    "line": 41,
+    "stack": "java"
+  },
+  {
+    "class": "OidcAuthController",
+    "method": "POST",
+    "path": "/api/auth/oidc/exchange",
+    "file": "backend-java/src/main/java/com/nocobase/auth/oidc/OidcAuthController.java",
+    "line": 62,
     "stack": "java"
   },
   {
@@ -2544,6 +2592,30 @@
     "stack": "java"
   },
   {
+    "class": "TenantCredentialController",
+    "method": "GET",
+    "path": "/api/admin/integration-credentials/{provider}",
+    "file": "backend-java/src/main/java/com/nocobase/integration/credential/TenantCredentialController.java",
+    "line": 74,
+    "stack": "java"
+  },
+  {
+    "class": "TenantCredentialController",
+    "method": "POST",
+    "path": "/api/admin/integration-credentials/{provider}/disable",
+    "file": "backend-java/src/main/java/com/nocobase/integration/credential/TenantCredentialController.java",
+    "line": 82,
+    "stack": "java"
+  },
+  {
+    "class": "TenantCredentialController",
+    "method": "PUT",
+    "path": "/api/admin/integration-credentials/{provider}",
+    "file": "backend-java/src/main/java/com/nocobase/integration/credential/TenantCredentialController.java",
+    "line": 40,
+    "stack": "java"
+  },
+  {
     "class": "TenantQuotaController",
     "method": "GET",
     "path": "/api/admin/tenants/{id}/quota",
@@ -2844,7 +2916,7 @@
     "method": "GET",
     "path": "/api/notifications/wechat-work/ping",
     "file": "backend-java/src/main/java/com/nocobase/notification/WeChatWorkController.java",
-    "line": 84,
+    "line": 101,
     "stack": "java"
   },
   {
@@ -2852,7 +2924,7 @@
     "method": "POST",
     "path": "/api/notifications/wechat-work/send",
     "file": "backend-java/src/main/java/com/nocobase/notification/WeChatWorkController.java",
-    "line": 41,
+    "line": 58,
     "stack": "java"
   },
   {
@@ -3204,7 +3276,7 @@
     "method": "DELETE",
     "path": "/api/workflows/{id}",
     "file": "backend-java/src/main/java/com/nocobase/workflow/WorkflowController.java",
-    "line": 188,
+    "line": 190,
     "stack": "java"
   },
   {
@@ -3212,7 +3284,7 @@
     "method": "GET",
     "path": "/api/workflows",
     "file": "backend-java/src/main/java/com/nocobase/workflow/WorkflowController.java",
-    "line": 84,
+    "line": 86,
     "stack": "java"
   },
   {
@@ -3220,7 +3292,7 @@
     "method": "GET",
     "path": "/api/workflows/instances",
     "file": "backend-java/src/main/java/com/nocobase/workflow/WorkflowController.java",
-    "line": 391,
+    "line": 397,
     "stack": "java"
   },
   {
@@ -3228,7 +3300,7 @@
     "method": "GET",
     "path": "/api/workflows/instances/{id}",
     "file": "backend-java/src/main/java/com/nocobase/workflow/WorkflowController.java",
-    "line": 403,
+    "line": 418,
     "stack": "java"
   },
   {
@@ -3236,7 +3308,7 @@
     "method": "GET",
     "path": "/api/workflows/tasks/my",
     "file": "backend-java/src/main/java/com/nocobase/workflow/WorkflowController.java",
-    "line": 418,
+    "line": 441,
     "stack": "java"
   },
   {
@@ -3244,7 +3316,7 @@
     "method": "GET",
     "path": "/api/workflows/{id}",
     "file": "backend-java/src/main/java/com/nocobase/workflow/WorkflowController.java",
-    "line": 96,
+    "line": 98,
     "stack": "java"
   },
   {
@@ -3252,7 +3324,7 @@
     "method": "POST",
     "path": "/api/workflows",
     "file": "backend-java/src/main/java/com/nocobase/workflow/WorkflowController.java",
-    "line": 113,
+    "line": 115,
     "stack": "java"
   },
   {
@@ -3260,7 +3332,7 @@
     "method": "POST",
     "path": "/api/workflows/tasks/{id}/approve",
     "file": "backend-java/src/main/java/com/nocobase/workflow/WorkflowController.java",
-    "line": 428,
+    "line": 451,
     "stack": "java"
   },
   {
@@ -3268,7 +3340,7 @@
     "method": "POST",
     "path": "/api/workflows/tasks/{id}/reject",
     "file": "backend-java/src/main/java/com/nocobase/workflow/WorkflowController.java",
-    "line": 448,
+    "line": 473,
     "stack": "java"
   },
   {
@@ -3276,7 +3348,7 @@
     "method": "POST",
     "path": "/api/workflows/webhook/{token}",
     "file": "backend-java/src/main/java/com/nocobase/workflow/WorkflowController.java",
-    "line": 234,
+    "line": 236,
     "stack": "java"
   },
   {
@@ -3284,7 +3356,7 @@
     "method": "POST",
     "path": "/api/workflows/{id}/trigger",
     "file": "backend-java/src/main/java/com/nocobase/workflow/WorkflowController.java",
-    "line": 214,
+    "line": 216,
     "stack": "java"
   },
   {
@@ -3292,7 +3364,7 @@
     "method": "PUT",
     "path": "/api/workflows/{id}",
     "file": "backend-java/src/main/java/com/nocobase/workflow/WorkflowController.java",
-    "line": 147,
+    "line": 149,
     "stack": "java"
   },
   {
@@ -3476,7 +3548,7 @@
     "method": "GET",
     "path": "/api/alerts/list",
     "file": "backend-python/src/nocobase_py/routers/alerts.py",
-    "line": 138,
+    "line": 143,
     "stack": "python"
   },
   {
@@ -3484,7 +3556,7 @@
     "method": "POST",
     "path": "/api/alerts/webhook",
     "file": "backend-python/src/nocobase_py/routers/alerts.py",
-    "line": 77,
+    "line": 82,
     "stack": "python"
   },
   {
@@ -3492,7 +3564,7 @@
     "method": "GET",
     "path": "/api/admin/backup/health",
     "file": "backend-python/src/nocobase_py/routers/backup.py",
-    "line": 56,
+    "line": 63,
     "stack": "python"
   },
   {
@@ -3500,7 +3572,7 @@
     "method": "POST",
     "path": "/api/admin/backup/prune",
     "file": "backend-python/src/nocobase_py/routers/backup.py",
-    "line": 73,
+    "line": 80,
     "stack": "python"
   },
   {
@@ -3516,7 +3588,7 @@
     "method": "GET",
     "path": "/api/connectors/{name}",
     "file": "backend-python/src/nocobase_py/routers/connectors.py",
-    "line": 33,
+    "line": 40,
     "stack": "python"
   },
   {
@@ -3524,7 +3596,7 @@
     "method": "POST",
     "path": "/api/connectors/broadcast",
     "file": "backend-python/src/nocobase_py/routers/connectors.py",
-    "line": 95,
+    "line": 102,
     "stack": "python"
   },
   {
@@ -3532,7 +3604,7 @@
     "method": "POST",
     "path": "/api/connectors/health-all",
     "file": "backend-python/src/nocobase_py/routers/connectors.py",
-    "line": 72,
+    "line": 79,
     "stack": "python"
   },
   {
@@ -3540,7 +3612,7 @@
     "method": "POST",
     "path": "/api/connectors/{name}/health",
     "file": "backend-python/src/nocobase_py/routers/connectors.py",
-    "line": 54,
+    "line": 61,
     "stack": "python"
   },
   {
@@ -3548,7 +3620,7 @@
     "method": "POST",
     "path": "/api/connectors/{name}/send",
     "file": "backend-python/src/nocobase_py/routers/connectors.py",
-    "line": 79,
+    "line": 86,
     "stack": "python"
   },
   {

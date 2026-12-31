@@ -1,13 +1,13 @@
 {
-  "name": "NocoBase 低代码平台",
-  "short_name": "NocoBase",
-  "description": "NocoBase 可视化低代码数据平台",
+  "name": "DBCool 业务协同平台",
+  "short_name": "DBCool",
+  "description": "DBCool 低代码业务协同与数据管理平台",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#ffffff",
-  "theme_color": "#1976D2",
+  "theme_color": "#2563eb",
   "lang": "zh-CN",
   "icons": [
     {

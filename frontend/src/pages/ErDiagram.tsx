@@ -149,7 +149,7 @@ export function ErDiagramPage() {
     <div style={{ padding: 24 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <h2 style={{ margin: 0 }}>{t('erDiagram.title')}</h2>
-        <div style={{ display: 'flex', gap: 16, color: 'var(--color-bg-elevated)', fontSize: 14 }}>
+        <div style={{ display: 'flex', gap: 16, color: 'var(--color-text-muted)', fontSize: 14 }}>
           {/* Wave0.5 A-7：后端 stats 可能缺失（空库/部分返回），未做空值保护会抛 Uncaught TypeError */}
           <span><b>{data.stats?.collections ?? 0}</b> {t('erDiagram.tables')}</span>
           <span><b>{data.stats?.relationships ?? 0}</b> {t('erDiagram.relations')}</span>
@@ -157,7 +157,7 @@ export function ErDiagramPage() {
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 16, marginBottom: 8, fontSize: 13, color: 'var(--color-bg-elevated)' }}>
+      <div style={{ display: 'flex', gap: 16, marginBottom: 8, fontSize: 13, color: 'var(--color-text-muted)' }}>
         <span>─── {t('erDiagram.belongsTo')}</span>
         <span>┄┄┄ {t('erDiagram.hasMany')}</span>
         <span style={{ color: 'var(--color-text-muted)' }}>{t('erDiagram.legend')}</span>

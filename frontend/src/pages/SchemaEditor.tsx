@@ -221,7 +221,7 @@ export function SchemaEditorPage() {
       <div
         style={{
           padding: 16,
-          background: 'var(--color-text-primary)',
+          background: 'var(--color-surface)',
           borderRadius: 8,
           boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
         }}
@@ -308,7 +308,7 @@ export function SchemaEditorPage() {
                     onClick={() => handleRemoveField(i)}
                     style={{
                       background: 'var(--color-error)',
-                      color: 'var(--color-text-primary)',
+                      color: '#ffffff',
                       border: 'none',
                       padding: '4px 8px',
                       borderRadius: 4,
@@ -322,9 +322,9 @@ export function SchemaEditorPage() {
               {/* US-004: 关联字段额外配置行 —— 选择目标表并显示对方字段 */}
               {isRelation && (
                 <tr>
-                  <td colSpan={4} style={{ padding: '4px 8px 12px', background: 'var(--color-text-primary)' }}>
+                  <td colSpan={4} style={{ padding: '4px 8px 12px', background: 'var(--color-surface)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: 12, color: 'var(--color-bg-elevated)' }}>{t('schemaEditor.relationTargetLabel')}</span>
+                      <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{t('schemaEditor.relationTargetLabel')}</span>
                       <select
                         value={targetName}
                         onChange={(e) => handleOptionChange(i, 'target', e.target.value)}

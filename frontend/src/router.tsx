@@ -96,6 +96,12 @@ const WorkflowDesignerPageWithProvider = lazy(() =>
 const WorkflowInstancesPage = lazy(() =>
   import('./pages/WorkflowInstances').then(m => ({ default: m.WorkflowInstancesPage } as { default: React.ComponentType })),
 );
+const BusinessAppsPage = lazy(() =>
+  import('./pages/BusinessAppsPage').then(m => ({ default: m.BusinessAppsPage } as { default: React.ComponentType })),
+);
+const ChangePasswordPage = lazy(() =>
+  import('./pages/ChangePasswordPage').then(m => ({ default: m.ChangePasswordPage } as { default: React.ComponentType })),
+);
 const ProfilePage = lazy(() =>
   import('./pages/Profile').then(m => ({ default: m.ProfilePage } as { default: React.ComponentType })),
 );
@@ -159,9 +165,6 @@ const ProjectPage = lazy(() =>
 const CollabPage = lazy(() =>
   import('./features/realtime/CollabPage').then(m => ({ default: m.default } as { default: React.ComponentType })),
 );
-const WorkbenchPage = lazy(() =>
-  import('./pages/Workbench').then(m => ({ default: m.default } as { default: React.ComponentType })),
-);
 // B1: 微信 JS-SDK 原生能力演示页（仅微信内可见）
 const WorkbenchWechatDemoPage = lazy(() =>
   import('./pages/WorkbenchWechatDemo').then(m => ({ default: m.WorkbenchWechatDemo } as { default: React.ComponentType })),
@@ -206,6 +209,7 @@ const DingTalkLoginPage = lazy(() =>
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  { path: '/change-password', element: <Lazy><ChangePasswordPage /></Lazy> },
   { path: '/oidc/callback', element: <OidcCallbackPage /> },
   { path: '/auth/dingtalk', element: <DingTalkLoginPage /> },
   // PHASE10: 公开表单填写 —— 免登录，独立于 AppLayout（不渲染导航栏/侧边栏）
@@ -214,8 +218,9 @@ export const router = createBrowserRouter([
     path: '/',
     element: <AppLayout />,
     children: [
-      { index: true, element: <Navigate to="/workbench" replace /> },
+      { index: true, element: <Navigate to="/home" replace /> },
       { path: 'home', element: <HomePage /> },
+      { path: 'apps', element: <Lazy><BusinessAppsPage /></Lazy> },
 
       // Schema
       { path: 'designer/schemas', element: <Lazy><CollectionsListPage /></Lazy> },
@@ -267,7 +272,7 @@ export const router = createBrowserRouter([
       { path: 'views/:id/gantt', element: <Lazy><GanttViewPage /></Lazy> },
       { path: 'views/:id/detail/:recordId', element: <Lazy><DetailViewPage /></Lazy> },
       { path: 'views/:id/timeline', element: <Lazy><TimelineViewPage /></Lazy> },
-      { path: 'workbench', element: <Lazy><WorkbenchPage /></Lazy> },
+      { path: 'workbench', element: <Navigate to="/home" replace /> },
       { path: 'workbench/wechat-demo', element: <Lazy><WorkbenchWechatDemoPage /></Lazy> },
       { path: 'im', element: <Lazy><ImChatPage /></Lazy> },
       { path: 'im/:channelId', element: <Lazy><ImChatPage /></Lazy> },

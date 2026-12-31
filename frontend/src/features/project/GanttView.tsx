@@ -194,8 +194,8 @@ function StackHeader({ min, span, showAxis }: { min: number; span: number; showA
 export function GanttLegend() {
   return (
     <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
-      <Chip size="small" label="计划" sx={{ bgcolor: 'var(--color-info)', color: 'var(--color-text-primary)' }} />
-      <Chip size="small" label="已完成进度" sx={{ bgcolor: 'var(--color-success)', color: 'var(--color-text-primary)' }} />
+      <Chip size="small" label="计划" sx={{ bgcolor: 'var(--color-info)', color: '#ffffff' }} />
+      <Chip size="small" label="已完成进度" sx={{ bgcolor: 'var(--color-success)', color: '#ffffff' }} />
     </Box>
   );
 }

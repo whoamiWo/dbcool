@@ -168,7 +168,7 @@ export function AgentChatPage() {
                 p: isMobile ? 1 : 1.5,
                 borderRadius: 2,
                 background: m.role === 'user' ? 'var(--color-primary-500)' : 'var(--glass-bg-light)',
-                color: 'var(--color-text-primary)',
+                color: m.role === 'user' ? '#ffffff' : 'var(--color-text-primary)',
                 border: 'none',
               }}
             >
@@ -240,7 +240,7 @@ export function AgentChatPage() {
             disabled={mutation.isPending || !prompt.trim()}
             sx={{
               bgcolor: 'var(--color-primary-500)',
-              color: 'var(--color-text-primary)',
+              color: '#ffffff',
               '&:hover': { bgcolor: 'var(--color-primary-600)' },
               opacity: mutation.isPending || !prompt.trim() ? 0.5 : 1,
               width: 40, height: 40,

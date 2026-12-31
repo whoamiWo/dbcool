@@ -175,4 +175,21 @@ describe('RolesListPage', () => {
       });
     });
   });
+
+  it('兼容真实后端 envelope {code, data}：角色列表正常渲染不白屏', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      code: 0,
+      message: 'success',
+      data: [
+        { id: 'r1', name: 'admin', description: '管理员', tenant_id: 'tenant_default' },
+        { id: 'r2', name: 'user', description: '普通员工', tenant_id: 'tenant_default' },
+      ],
+    } as any);
+
+    renderPage();
+
+    expect(await screen.findByText(/🎭 角色管理\(2\)/)).toBeInTheDocument();
+    expect(screen.getByText(/🎭 admin/)).toBeInTheDocument();
+    expect(screen.getByText(/🎭 user/)).toBeInTheDocument();
+  });
 });

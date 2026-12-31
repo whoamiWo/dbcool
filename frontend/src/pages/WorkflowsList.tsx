@@ -44,7 +44,7 @@ export function WorkflowsListPage() {
           onAction={() => navigate('/designer/workflows/new')}
         />
       ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-text-primary)', borderRadius: 8, overflow: 'hidden', marginTop: 16 }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-surface)', borderRadius: 8, overflow: 'hidden', marginTop: 16 }}>
           <thead><tr style={{ background: 'var(--color-bg-secondary)' }}>
             <th style={{ padding: 12, textAlign: 'left' }}>{t('workflows.name')}</th>
             <th style={{ padding: 12, textAlign: 'left' }}>{t('workflows.titleCol')}</th>

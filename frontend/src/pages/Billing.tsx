@@ -262,7 +262,7 @@ export function BillingPage() {
       </div>
 
       <h3 style={{ fontSize: 15, margin: '20px 0 8px' }}>账单</h3>
-      <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-text-primary)' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-surface)' }}>
         <thead style={{ background: 'var(--color-bg-tertiary)' }}>
           <tr>
             <th style={th}>编号</th>
@@ -311,7 +311,7 @@ export function BillingPage() {
       )}
 
       <h3 style={{ fontSize: 15, margin: '20px 0 8px' }}>支付记录</h3>
-      <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-text-primary)' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-surface)' }}>
         <thead style={{ background: 'var(--color-bg-tertiary)' }}>
           <tr>
             <th style={th}>金额</th>
@@ -373,11 +373,11 @@ export function BillingPage() {
 const th: React.CSSProperties = { padding: '8px 12px', textAlign: 'left', fontSize: 13, fontWeight: 600 };
 const td: React.CSSProperties = { padding: '8px 12px', fontSize: 13 };
 const card: React.CSSProperties = {
-  background: 'var(--color-text-primary)', borderRadius: 8, padding: 16,
+  background: 'var(--color-surface)', borderRadius: 8, padding: 16,
   boxShadow: '0 1px 3px var(--color-bg-primary)',
 };
 const input: React.CSSProperties = { width: '100%', padding: '6px 10px', border: '1px solid var(--color-border-medium)', borderRadius: 4 };
 const btnPrimary: React.CSSProperties = { background: 'var(--color-primary-500)', color: '#fff', border: 'none', padding: '6px 14px', borderRadius: 4, cursor: 'pointer', fontSize: 12 };
 const btnGhost: React.CSSProperties = { background: 'var(--color-bg-tertiary)', border: '1px solid var(--color-border-medium)', padding: '6px 14px', borderRadius: 4, cursor: 'pointer', fontSize: 12 };
 const modalOverlay: React.CSSProperties = { position: 'fixed', inset: 0, background: 'var(--color-bg-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 };
-const modalCard: React.CSSProperties = { background: 'var(--color-text-primary)', padding: 24, borderRadius: 8, width: 420 };
+const modalCard: React.CSSProperties = { background: 'var(--color-surface)', padding: 24, borderRadius: 8, width: 420 };

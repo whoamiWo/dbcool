@@ -145,7 +145,7 @@ export function SchemaDesignerPage() {
       <div
         style={{
           padding: 16,
-          background: 'var(--color-text-primary)',
+          background: 'var(--color-surface)',
           borderRadius: 8,
           boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
           maxWidth: 800,
@@ -284,7 +284,7 @@ export function SchemaDesignerPage() {
                     onClick={() => removeField(i)}
                     style={{
                       background: 'var(--color-error)',
-                      color: 'var(--color-text-primary)',
+                      color: '#ffffff',
                       border: 'none',
                       padding: '4px 8px',
                       borderRadius: 4,
@@ -433,7 +433,7 @@ function ImportSchemaDialog({
           <button
             onClick={handleImport}
             disabled={!importName || !schemaText || isPending}
-            style={{ padding: '6px 16px', background: 'var(--color-primary-500)', color: 'var(--color-text-primary)', border: 'none', borderRadius: 4 }}
+            style={{ padding: '6px 16px', background: 'var(--color-primary-500)', color: '#ffffff', border: 'none', borderRadius: 4 }}
           >
             {isPending ? t('common.loading') : t('schemaDesigner.import')}
           </button>

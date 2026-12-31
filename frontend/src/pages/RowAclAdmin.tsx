@@ -151,7 +151,7 @@ export function RowAclAdminPage() {
         <button
           onClick={startNewPolicy}
           style={{
-            background: 'var(--color-info)', color: 'var(--color-text-primary)', border: 'none',
+            background: 'var(--color-info)', color: '#ffffff', border: 'none',
             padding: '8px 16px', borderRadius: 6, cursor: 'pointer',
           }}
         >{t('rowAcl.newPolicyBtn')}</button>
@@ -177,7 +177,7 @@ export function RowAclAdminPage() {
         {error && <span style={{ color: 'var(--color-error)', fontSize: 13 }}>{error}</span>}
       </div>
 
-      <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-text-primary)', boxShadow: '0 1px 3px var(--color-bg-primary)' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-surface)', boxShadow: '0 1px 3px var(--color-bg-primary)' }}>
         <thead style={{ background: 'var(--color-bg-tertiary)' }}>
           <tr>
             <th style={th}>{t('rowAcl.collectionLabel')}</th>
@@ -214,7 +214,7 @@ export function RowAclAdminPage() {
                   onClick={() => toggleEnabled(p)}
                   style={{
                     background: p.enabled ? 'var(--color-success)' : 'var(--color-text-muted)',
-                    color: 'var(--color-text-primary)', border: 'none', borderRadius: 12,
+                    color: p.enabled ? '#ffffff' : '#ffffff', border: 'none', borderRadius: 12,
                     padding: '2px 10px', cursor: 'pointer', fontSize: 12,
                   }}
                 >{p.enabled ? t('rowAcl.toggleEnabled') : t('rowAcl.toggleDisabled')}</button>
@@ -239,7 +239,7 @@ export function RowAclAdminPage() {
                     style={{
                       padding: '6px 14px',
                       background: 'var(--color-info)',
-                      color: 'var(--color-text-primary)',
+                      color: '#ffffff',
                       border: 'none',
                       borderRadius: 4,
                       cursor: 'pointer',
@@ -349,13 +349,13 @@ const input: React.CSSProperties = {
 const btnEdit: React.CSSProperties = { background: 'var(--color-primary-500)', border: 'none', padding: '4px 10px', borderRadius: 4, cursor: 'pointer', marginRight: 4 };
 const btnDelete: React.CSSProperties = { background: 'var(--color-error)', border: 'none', padding: '4px 10px', borderRadius: 4, cursor: 'pointer' };
 const btnCancel: React.CSSProperties = { background: 'var(--color-bg-tertiary)', border: '1px solid var(--color-border-medium)', padding: '6px 14px', borderRadius: 4, cursor: 'pointer' };
-const btnSave: React.CSSProperties = { background: 'var(--color-info)', color: 'var(--color-text-primary)', border: 'none', padding: '6px 14px', borderRadius: 4, cursor: 'pointer' };
+const btnSave: React.CSSProperties = { background: 'var(--color-info)', color: '#ffffff', border: 'none', padding: '6px 14px', borderRadius: 4, cursor: 'pointer' };
 const modalOverlay: React.CSSProperties = {
   position: 'fixed', inset: 0, background: 'var(--color-bg-primary)',
   display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100,
 };
 const modalCard: React.CSSProperties = {
-  background: 'var(--color-text-primary)', padding: 24, borderRadius: 8,
+  background: 'var(--color-surface)', padding: 24, borderRadius: 8,
   width: 560, maxHeight: '90vh', overflow: 'auto',
 };
 

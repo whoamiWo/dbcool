@@ -1,7 +1,7 @@
 {
   "app": {
-    "title": "NocoBase",
-    "description": "可视化低代码平台"
+    "title": "DBCool",
+    "description": "让业务与数据更简单"
   },
   "login": {
     "title": "登录",
@@ -15,7 +15,7 @@
     "forgot": "忘记密码?",
     "dingtalk": "钉钉扫码登录",
     "resetHint": "请联系管理员重置密码",
-    "scaffoldHint": "Week 3 脚手架版：任意非空账号密码可登录",
+    "scaffoldHint": "请使用管理员分配的账号登录",
     "successHint": "登录成功,正在跳转…",
     "networkError": "登录失败，请检查网络",
     "validation": {
@@ -26,15 +26,15 @@
     "passwordRequired": "请输入密码"
   },
   "nav": {
-    "home": "首页",
+    "home": "工作台",
     "project": "项目",
     "im": "即时通讯",
     "settings": "设置",
     "profile": "个人中心",
-    "tables": "数据模型",
+    "tables": "数据表",
     "formTemplates": "表单模板",
     "wiki": "知识库",
-    "projects": "项目管理",
+    "projects": "项目协作",
     "workflows": "工作流",
     "agent": "AI 助手",
     "users": "用户管理",
@@ -45,7 +45,7 @@
     "er": "ER 图",
     "notifications": "通知渠道",
     "apiDocs": "API 文档",
-    "inAppMessages": "站内消息",
+    "inAppMessages": "消息通知",
     "integrations": "集成市场",
     "directory": "通讯录",
     "approvals": "审批中心",
@@ -1626,7 +1626,7 @@
     "submitting": "提交中…",
     "submitSuccess": "提交成功！感谢填写",
     "submitFailed": "提交失败",
-    "poweredBy": "由 NocoBase 驱动",
+    "poweredBy": "由 DBCool 驱动",
     "shareBtn": "分享",
     "shareDialogTitle": "公开分享链接",
     "shareRegenerate": "重新生成链接",

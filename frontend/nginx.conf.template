@@ -12,6 +12,12 @@
 #    CSP_STYLE_SRC      : PHASE130 由 render_nginx.py 注入（nonce-xxx 或 'unsafe-inline'）
 # ============================================================
 
+# WebSocket / SockJS 升级头映射（HTTP 请求无 Upgrade 时 Connection 置 close）
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
 # ---------- HTTP 80 server 块 ----------
 # 域名模式：永久 301 跳转 https + HSTS
 # IP 模式：直接服务静态资源 + 反代
@@ -31,7 +37,7 @@ __IF_TLS__
     #   style-src ${CSP_STYLE_SRC} —— PHASE130 由构建期 nonce 取代 'unsafe-inline'
     #   connect-src 'self' —— PHASE129 由 'self' wss: ws: 收窄为 'self'
     add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src ${CSP_STYLE_SRC}; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self';" always;
-    return 301 https://$host$request_uri;
+    return 301 ${HTTPS_ORIGIN}$request_uri;
 __ELSE__
     # IP 直连模式：80 直接服务
     root /usr/share/nginx/html;
@@ -56,31 +62,104 @@ __ELSE__
     # 必须放在 /api/ 之前，否则会被 /api/ 截获转发到 Java；只放行该精确前缀。
     location ^~ /api/admin/backup {
         proxy_pass http://backend-python:8000;
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
         proxy_read_timeout 300s;
         proxy_send_timeout 300s;
         client_max_body_size 512m;
     }
 
-    # Java 后端
-    location /api/ {
+    # OIDC 授权码登录入口与 IdP 回调（非 /api 前缀，必须显式代理到 Java，否则会落到 SPA index.html）
+    # proxy_pass 不带 URI 后缀 → 保留原始路径；Host 用 $http_host 保留外部端口。
+    location ^~ /oauth2/ {
         proxy_pass http://backend-java:8080;
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
+    }
+
+    location ^~ /login/oauth2/ {
+        proxy_pass http://backend-java:8080;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
+    }
+
+    # WebSocket：IM 消息总线（Java STOMP over SockJS）、WebRTC 信令（Java）、实时告警推送（Python）
+    # 必须显式反代，否则 /ws/im 与 /ws/huddle 会命中 SPA fallback 返回 index.html（HTTP 200）导致握手失败。
+    location ^~ /ws/im {
+        proxy_pass http://backend-java:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+    }
+
+    location ^~ /ws/huddle {
+        proxy_pass http://backend-java:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+    }
+
+    # 前端 AlertCenter 连接 ${proto}//${host}/api/ai/ws/alerts（Python WebSocket）
+    location ^~ /api/ai/ws/ {
+        proxy_pass http://backend-python:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+    }
+
+    # Java 后端
+    # Host 必须用 $http_host 保留外部非默认端口：后端 CorsUtils.isCorsRequest 用 Host 端口与 Origin 比对，
+    # 若用 $host 丢端口会把同源误判为跨域并返回 403 Invalid CORS request。
+    location /api/ {
+        proxy_pass http://backend-java:8080;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
     }
 
     # Python 后端（AI 端点）
     location /api/ai/ {
         proxy_pass http://backend-python:8000;
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
     }
 
     # 静态资源

@@ -6,7 +6,7 @@ import { ThemeProvider, CssBaseline } from '@mui/material';
 import createCache from '@emotion/cache';
 import { CacheProvider } from '@emotion/react';
 import { router } from './router';
-import { darkTheme } from './theme';
+import { lightTheme } from './theme/light';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineBanner } from './components/OfflineBanner';
 import './i18n';
@@ -45,7 +45,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <CacheProvider value={emotionCache}>
       <QueryClientProvider client={queryClient}>
-        <ThemeProvider theme={darkTheme}>
+        <ThemeProvider theme={lightTheme}>
           <CssBaseline />
           {/* PHASE98 R3: 顶层错误边界 —— 此前项目无任何 ErrorBoundary，
               任一 render 抛错即整页白屏。这里兜底为可恢复的错误界面。 */}
