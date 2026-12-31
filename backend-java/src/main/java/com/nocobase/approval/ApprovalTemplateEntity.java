@@ -62,6 +62,23 @@ public class ApprovalTemplateEntity {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /** 绑定的业务集合名（非空时审批终态自动回写该业务记录状态）。 */
+    @Column(name = "bind_collection", length = 64)
+    private String bindCollection;
+
+    /** 业务集合中表示审批状态的字段名，默认 status。 */
+    @Column(name = "status_field", length = 64)
+    private String statusField;
+
+    /** 模板自定义表单字段定义（JSON 数组，前端发起审批时渲染）。 */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "fields_json", columnDefinition = "jsonb")
+    private String fieldsJson;
+
+    /** 内置业务类型标识，如 leave / expense / customer。 */
+    @Column(name = "approval_kind", length = 32)
+    private String approvalKind;
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
     public String getTenantId() { return tenantId; }
@@ -86,4 +103,12 @@ public class ApprovalTemplateEntity {
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+    public String getBindCollection() { return bindCollection; }
+    public void setBindCollection(String bindCollection) { this.bindCollection = bindCollection; }
+    public String getStatusField() { return statusField; }
+    public void setStatusField(String statusField) { this.statusField = statusField; }
+    public String getFieldsJson() { return fieldsJson; }
+    public void setFieldsJson(String fieldsJson) { this.fieldsJson = fieldsJson; }
+    public String getApprovalKind() { return approvalKind; }
+    public void setApprovalKind(String approvalKind) { this.approvalKind = approvalKind; }
 }

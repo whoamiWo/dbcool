@@ -85,7 +85,7 @@ public class ApprovalNodeHandler implements WorkflowNodeHandler {
 
         List<UUID> assignees;
         try {
-            assignees = resolveAssignees(ctx);
+            assignees = validateResolvedAssignees(resolveAssignees(ctx), ctx);
         } catch (AssigneeResolutionException e) {
             // A-7：宁可实例失败，也不创建指向不存在用户的任务
             log.error("[workflow] 审批节点 {} 无法解析审批人，实例 {} 标记 FAILED: {}",
@@ -158,6 +158,21 @@ public class ApprovalNodeHandler implements WorkflowNodeHandler {
             }
             default -> throw new AssigneeResolutionException("未知 approverType: " + approverType);
         }
+    }
+
+    private List<UUID> validateResolvedAssignees(List<UUID> assignees, NodeExecutionContext ctx) {
+        String applicantRaw = applicantIdOf(ctx.instance());
+        for (UUID assignee : assignees) {
+            UserEntity user = userRepository.findByIdAndTenantId(assignee, ctx.instance().getTenantId())
+                    .orElseThrow(() -> new AssigneeResolutionException("审批人不存在或不属于当前租户: " + assignee));
+            if (!user.isActiveEmployee()) {
+                throw new AssigneeResolutionException("审批人已禁用或离职: " + assignee);
+            }
+            if (applicantRaw != null && applicantRaw.equals(assignee.toString())) {
+                throw new AssigneeResolutionException("申请人不能审批自己的单据: " + assignee);
+            }
+        }
+        return assignees;
     }
 
     /** 上级审批：发起人 trigger_data.applicantId → users.manager_id。 */

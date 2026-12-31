@@ -49,7 +49,9 @@ public class MessageController {
             @org.springframework.web.bind.annotation.RequestParam(required = false) String type
     ) {
         int safeLimit = Math.max(1, Math.min(limit, 100));
+        String typeFilter = (type != null && !type.isBlank()) ? type.toUpperCase() : null;
         List<MessageEntity> msgs;
+        boolean hasMore;
         if (before != null && !before.isBlank()) {
             try {
                 Instant cursor = Instant.parse(before);
@@ -58,21 +60,26 @@ public class MessageController {
                                 user.userId(), cursor, false, PageRequest.of(0, safeLimit))
                         : messageRepository.findByRecipientAndCreatedAtLessThanOrderByCreatedAtDesc(
                                 user.userId(), cursor, PageRequest.of(0, safeLimit));
+                if (typeFilter != null) {
+                    msgs = msgs.stream().filter(m -> typeFilter.equalsIgnoreCase(m.getType())).toList();
+                }
+                hasMore = msgs.size() == safeLimit;
             } catch (Exception e) {
                 return Map.of("code", 400, "message", "before 必须是 ISO-8601 instant");
             }
-        } else if (type != null && !type.isBlank()) {
+        } else if (typeFilter != null) {
+            // 类型筛选与 limit 同时生效（翻页请配合 before 游标）
             msgs = messageRepository.findByRecipientAndTypeOrderByCreatedAtDesc(
-                    user.userId(), type.toUpperCase());
-            if (unreadOnly) {
-                msgs = msgs.stream().filter(m -> !m.isRead()).toList();
-            }
-            if (msgs.size() > safeLimit) msgs = msgs.subList(0, safeLimit);
+                    user.userId(), typeFilter).stream()
+                    .filter(m -> !unreadOnly || !m.isRead())
+                    .limit(safeLimit)
+                    .toList();
+            hasMore = msgs.size() == safeLimit;
         } else {
             msgs = unreadOnly
                     ? messageRepository.findByRecipientAndReadOrderByCreatedAtDesc(user.userId(), false)
                     : messageRepository.findByRecipientOrderByCreatedAtDesc(user.userId());
-            // 应用 limit
+            hasMore = msgs.size() > safeLimit;
             if (msgs.size() > safeLimit) msgs = msgs.subList(0, safeLimit);
         }
         long unread = messageRepository.countByRecipientAndRead(user.userId(), false);
@@ -87,7 +94,7 @@ public class MessageController {
                 "messages", msgs.stream().map(this::toDto).toList(),
                 "limit", safeLimit,
                 "next_cursor", nextCursor == null ? "" : nextCursor,
-                "has_more", msgs.size() == safeLimit
+                "has_more", hasMore
         ));
         return resp;
     }

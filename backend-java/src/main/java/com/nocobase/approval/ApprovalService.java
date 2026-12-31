@@ -5,6 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nocobase.auth.UserEntity;
 import com.nocobase.auth.UserRepository;
 import com.nocobase.workflow.WorkflowEngine;
+import com.nocobase.meta.FieldDef;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import com.nocobase.workflow.WorkflowEntity;
 import com.nocobase.workflow.WorkflowInstanceEntity;
 import com.nocobase.workflow.WorkflowInstanceRepository;
@@ -62,6 +65,13 @@ public class ApprovalService {
     private com.nocobase.workflow.WorkflowFailureNotifier failureNotifier;
     private final boolean dingTalkPushEnabled;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.nocobase.meta.CollectionService collectionService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.nocobase.audit.AuditService auditService;
+
     public ApprovalService(ApprovalTemplateRepository templateRepository,
                            ApprovalRequestRepository requestRepository,
                            ApprovalCcRepository ccRepository,
@@ -76,7 +86,7 @@ public class ApprovalService {
                            com.nocobase.search.UnifiedSearchService searchService,
                            ApprovalVisibilityService visibilityService,
                            @org.springframework.beans.factory.annotation.Value(
-                                   "${approval.dingtalk.push.enabled:false}") boolean dingTalkPushEnabled) {
+                                   "${app.dingtalk.push.enabled:false}") boolean dingTalkPushEnabled) {
         this.templateRepository = templateRepository;
         this.requestRepository = requestRepository;
         this.ccRepository = ccRepository;
@@ -197,6 +207,40 @@ public class ApprovalService {
         return templateRepository.save(t);
     }
 
+    @Transactional
+    public ApprovalTemplateEntity createFromPreset(String tenantId, UUID creatorId, String name,
+                                                     String category, int levels,
+                                                     String approverType, String assignee,
+                                                     String externalProcessCode, String externalConfig,
+                                                     String bindCollection, String statusField,
+                                                     String fieldsJson, String approvalKind) {
+        ApprovalTemplateEntity t = createFromPreset(tenantId, creatorId, name, category, levels,
+                approverType, assignee, externalProcessCode, externalConfig);
+        t.setBindCollection(blankToNull(bindCollection));
+        t.setStatusField(blankToNull(statusField) != null ? statusField : "status");
+        t.setFieldsJson(blankToNull(fieldsJson));
+        t.setApprovalKind(blankToNull(approvalKind));
+        return templateRepository.save(t);
+    }
+
+    /** 管理员更新模板绑定与自定义字段定义。 */
+    @Transactional
+    public ApprovalTemplateEntity updateTemplateConfig(String tenantId, UUID templateId,
+                                                        String bindCollection, String statusField,
+                                                        String fieldsJson, Boolean enabled) {
+        ApprovalTemplateEntity t = templateRepository.findByIdAndTenantId(templateId, tenantId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "审批模板不存在"));
+        if (bindCollection != null) t.setBindCollection(blankToNull(bindCollection));
+        if (statusField != null) t.setStatusField(blankToNull(statusField));
+        if (fieldsJson != null) t.setFieldsJson(blankToNull(fieldsJson));
+        if (enabled != null) t.setEnabled(enabled);
+        return templateRepository.save(t);
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
+    }
+
     // ============================================================
     //  提交
     // ============================================================
@@ -252,6 +296,36 @@ public class ApprovalService {
         request.setFormDataJson(toJson(formData == null ? Map.of() : formData));
         request.setStatus(ApprovalRequestEntity.STATUS_PENDING);
         request.setSubmittedAt(Instant.now());
+
+        // 业务单据绑定：优先使用前端显式携带的 bizRecordId（业务表发起审批），
+        // 否则当模板绑定了业务集合且用户未传记录 ID 时，自动写入业务台账记录。
+        Map<String, Object> cleanForm = formData == null ? new HashMap<>() : new HashMap<>(formData);
+        Object bizRecObj = cleanForm.remove("bizRecordId");
+        String bizCollection = blankToNull(template.getBindCollection());
+        String bizRecordId = bizRecObj != null ? String.valueOf(bizRecObj) : null;
+        cleanForm.remove("collectionName");
+        request.setFormDataJson(toJson(cleanForm));
+
+        if (bizCollection != null && collectionService != null) {
+            if (bizRecordId != null && !bizRecordId.isBlank()) {
+                Map<String, Object> record = collectionService.getRecord(bizCollection, bizRecordId, tenantId);
+                Object owner = record.get("created_by");
+                if (owner == null) owner = record.get("createdBy");
+                if (owner == null || !applicantId.toString().equals(String.valueOf(owner))) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只能为本人创建的业务记录发起审批");
+                }
+                Map<String, Object> statusPatch = Map.of(statusFieldOf(template), "审批中");
+                collectionService.updateRecord(bizCollection, bizRecordId, statusPatch, tenantId, applicantId);
+            } else {
+                Map<String, Object> recordData = buildRecordFromForm(bizCollection, cleanForm, tenantId);
+                recordData.put(statusFieldOf(template), "审批中");
+                UUID inserted = collectionService.insertRecord(bizCollection, recordData, tenantId, applicantId);
+                bizRecordId = inserted.toString();
+                log.info("[approval] 自动落业务台账 collection={} recordId={}", bizCollection, bizRecordId);
+            }
+            request.setBizCollection(bizCollection);
+            request.setBizRecordId(bizRecordId);
+        }
         requestRepository.save(request);
 
         // 抄送人（提交时固化，审批结束时通知）
@@ -404,7 +478,7 @@ public class ApprovalService {
         ApprovalRequestEntity r = requestRepository.findByIdAndTenantId(requestId, tenantId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "审批单据不存在"));
         visibilityService.assertCanView(tenantId, r, userId);
-        return detailOf(syncStatus(r, null));
+        return detailOf(syncStatus(r, null), userId);
     }
 
     @Transactional
@@ -438,11 +512,13 @@ public class ApprovalService {
                 taskRepository.save(t);
             }
         }
+        String prevStatus = r.getStatus();
         r.setStatus(ApprovalRequestEntity.STATUS_CANCELED);
         r.setFinishedAt(Instant.now());
         requestRepository.save(r);
         indexApproval(r);
-        return detailOf(r);
+        onApprovalStatusChanged(r, prevStatus, ApprovalRequestEntity.STATUS_CANCELED);
+        return detailOf(r, userId);
     }
 
     // ============================================================
@@ -471,6 +547,7 @@ public class ApprovalService {
 
         String mapped = mapStatus(instance.getStatus());
         if (!mapped.equals(request.getStatus())) {
+            String prevStatus = request.getStatus();
             request.setStatus(mapped);
             if (!ApprovalRequestEntity.STATUS_PENDING.equals(mapped)) {
                 request.setFinishedAt(instance.getFinishedAt() != null
@@ -478,6 +555,7 @@ public class ApprovalService {
             }
             requestRepository.save(request);
             indexApproval(request);
+            onApprovalStatusChanged(request, prevStatus, mapped);
         }
         // 当前待办任务
         List<WorkflowTaskEntity> pending = taskRepository.findByInstanceIdAndStatus(
@@ -555,6 +633,13 @@ public class ApprovalService {
         m.put("submittedAt", r.getSubmittedAt() == null ? null : r.getSubmittedAt().toString());
         m.put("finishedAt", r.getFinishedAt() == null ? null : r.getFinishedAt().toString());
         m.put("currentTaskId", r.getCurrentTaskId() == null ? null : r.getCurrentTaskId().toString());
+        m.put("bizCollection", r.getBizCollection());
+        m.put("bizRecordId", r.getBizRecordId());
+        m.put("applicantName", resolveUserName(r.getApplicantId()));
+        templateRepository.findById(r.getTemplateId()).ifPresent(t -> {
+            m.put("bindCollection", t.getBindCollection());
+            m.put("approvalKind", t.getApprovalKind());
+        });
         m.put("formData", parseJson(r.getFormDataJson()));
         templateRepository.findById(r.getTemplateId()).ifPresent(t -> {
             m.put("templateName", t.getName());
@@ -565,24 +650,45 @@ public class ApprovalService {
     }
 
     private Map<String, Object> detailOf(ApprovalRequestEntity r) {
+        return detailOf(r, null);
+    }
+
+    private Map<String, Object> detailOf(ApprovalRequestEntity r, UUID viewerId) {
         Map<String, Object> m = summaryOf(r);
         List<Map<String, Object>> trail = new ArrayList<>();
+        UUID myTaskId = null;
         if (r.getInstanceId() != null) {
             for (WorkflowTaskEntity t : taskRepository.findByInstanceId(r.getInstanceId())) {
                 Map<String, Object> step = new HashMap<>();
                 step.put("taskId", t.getId().toString());
                 step.put("nodeId", t.getNodeId());
+                step.put("nodeName", resolveNodeLabel(r.getInstanceId(), t.getNodeId()));
                 step.put("assignee", t.getAssignee() == null ? null : t.getAssignee().toString());
+                step.put("assigneeName", resolveUserName(t.getAssignee()));
                 step.put("status", t.getStatus().name());
                 step.put("comment", t.getComment());
                 step.put("createdAt", t.getCreatedAt() == null ? null : t.getCreatedAt().toString());
                 step.put("finishedAt", t.getFinishedAt() == null ? null : t.getFinishedAt().toString());
                 trail.add(step);
+                if (viewerId != null && viewerId.equals(t.getAssignee())
+                        && t.getStatus() == WorkflowTaskEntity.Status.PENDING) {
+                    myTaskId = t.getId();
+                }
             }
         }
         m.put("trail", trail);
         m.put("cc", ccRepository.findByRequestId(r.getId()).stream()
                 .map(c -> c.getUserId().toString()).toList());
+        boolean isApplicant = viewerId != null && viewerId.equals(r.getApplicantId());
+        m.put("isApplicant", isApplicant);
+        m.put("myTaskId", myTaskId != null ? myTaskId.toString() : null);
+        m.put("canApprove", myTaskId != null && ApprovalRequestEntity.STATUS_PENDING.equals(r.getStatus()));
+        m.put("canCancel", isApplicant && ApprovalRequestEntity.STATUS_PENDING.equals(r.getStatus())
+                && "NOT_REQUIRED".equals(r.getExternalPushStatus()));
+        templateRepository.findById(r.getTemplateId()).ifPresent(t -> {
+            m.put("fields", parseJsonList(t.getFieldsJson()));
+            m.put("statusField", t.getStatusField() == null ? "status" : t.getStatusField());
+        });
         return m;
     }
 
@@ -619,5 +725,120 @@ public class ApprovalService {
     @SuppressWarnings("unchecked")
     private static Map<String, Object> asMap(Object o) {
         return o instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+    }
+
+    private String statusFieldOf(ApprovalTemplateEntity t) {
+        if (t != null && blankToNull(t.getStatusField()) != null) return t.getStatusField();
+        return "status";
+    }
+
+    private String statusLabelOf(String status) {
+        return switch (status) {
+            case ApprovalRequestEntity.STATUS_APPROVED -> "已通过";
+            case ApprovalRequestEntity.STATUS_REJECTED -> "已驳回";
+            case ApprovalRequestEntity.STATUS_CANCELED -> "已撤回";
+            default -> "审批中";
+        };
+    }
+
+    private boolean recordExists(String collection, String recordId, String tenantId) {
+        try {
+            return collectionService.getRecord(collection, recordId, tenantId) != null;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private Map<String, Object> buildRecordFromForm(String collection, Map<String, Object> form,
+                                                    String tenantId) {
+        Map<String, Object> out = new LinkedHashMap<>(form);
+        try {
+            List<FieldDef> fields = collectionService.parseFields(collectionService.get(collection, tenantId));
+            Set<String> validNames = new HashSet<>();
+            for (FieldDef f : fields) validNames.add(f.name());
+            if (!validNames.isEmpty()) {
+                out.keySet().retainAll(validNames);
+            }
+        } catch (Exception ignored) { /* 保留原始表单字段 */ }
+        return out;
+    }
+
+    /** 状态跃迁时回写业务表状态字段、发布记录变更事件并记录审计。 */
+    private void onApprovalStatusChanged(ApprovalRequestEntity r, String prevStatus, String newStatus) {
+        ApprovalTemplateEntity tpl = templateRepository.findById(r.getTemplateId()).orElse(null);
+        if (r.getBizCollection() != null && r.getBizRecordId() != null && collectionService != null) {
+            try {
+                String label = statusLabelOf(newStatus);
+                Map<String, Object> patch = Map.of(statusFieldOf(tpl), label);
+                Map<String, Object> record = collectionService.getRecord(
+                        r.getBizCollection(), r.getBizRecordId(), r.getTenantId());
+                Object owner = record.get("created_by");
+                if (owner == null) owner = record.get("createdBy");
+                if (owner == null || !r.getApplicantId().toString().equals(String.valueOf(owner))) {
+                    throw new IllegalStateException("业务记录归属已变化，停止状态回写");
+                }
+                collectionService.updateRecord(r.getBizCollection(), r.getBizRecordId(), patch,
+                        r.getTenantId(), r.getApplicantId());
+                log.info("[approval] 业务记录状态回写成功 collection={} recordId={} status={}",
+                        r.getBizCollection(), r.getBizRecordId(), label);
+                if (eventPublisher != null) {
+                    eventPublisher.publishEvent(new com.nocobase.event.RecordChangeEvent(
+                            com.nocobase.event.RecordChangeEvent.ChangeType.UPDATE,
+                            r.getBizCollection(), r.getBizRecordId(), patch, r.getTenantId(), r.getApplicantId()));
+                }
+            } catch (Exception e) {
+                log.warn("[approval] 业务记录状态回写失败 collection={} recordId={}: {}",
+                        r.getBizCollection(), r.getBizRecordId(), e.getMessage());
+            }
+        }
+        if (auditService != null) {
+            try {
+                Map<String, Object> payload = new HashMap<>();
+                payload.put("from", prevStatus);
+                payload.put("to", newStatus);
+                if (r.getBizCollection() != null) payload.put("bizCollection", r.getBizCollection());
+                if (r.getBizRecordId() != null) payload.put("bizRecordId", r.getBizRecordId());
+                auditService.log(r.getTenantId(), r.getApplicantId(), resolveUserName(r.getApplicantId()),
+                        "approval." + newStatus.toLowerCase(), "approval_request", r.getId().toString(), payload);
+            } catch (Exception e) {
+                log.warn("[approval] 状态变更审计失败: {}", e.getMessage());
+            }
+        }
+    }
+
+    private String resolveUserName(UUID userId) {
+        if (userId == null) return "";
+        if (userRepository == null) return userId.toString().substring(0, 8);
+        try {
+            return userRepository.findById(userId)
+                    .map(u -> u.getDisplayName() != null && !u.getDisplayName().isBlank() ? u.getDisplayName() : u.getUsername())
+                    .orElse(userId.toString().substring(0, 8));
+        } catch (Exception e) {
+            return userId.toString().substring(0, 8);
+        }
+    }
+
+    private String resolveNodeLabel(UUID instanceId, String nodeId) {
+        if (nodeId == null) return "审批节点";
+        try {
+            return instanceRepository.findById(instanceId)
+                    .flatMap(i -> workflowRepository.findById(i.getWorkflowId()))
+                    .map(w -> parseList(w.getNodesJson()).stream()
+                            .filter(n -> nodeId.equals(String.valueOf(n.get("id"))))
+                            .map(n -> String.valueOf(n.getOrDefault("name", nodeId)))
+                            .findFirst().orElse(nodeId))
+                    .orElse(nodeId);
+        } catch (Exception e) {
+            return nodeId;
+        }
+    }
+
+    private List<Object> parseJsonList(String json) {
+        if (json == null || json.isBlank()) return List.of();
+        try {
+            return MAPPER.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<List<Object>>() {});
+        } catch (Exception e) {
+            return List.of();
+        }
     }
 }

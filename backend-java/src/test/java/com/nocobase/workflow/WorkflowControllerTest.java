@@ -117,6 +117,7 @@ class WorkflowControllerTest {
         t.setNodeType("APPROVAL");
         t.setAssignee(testUser.userId());
         t.setStatus(status);
+        t.setTenantId("tenant_default");
         t.setCreatedAt(Instant.now());
         return t;
     }
@@ -445,13 +446,19 @@ class WorkflowControllerTest {
         when(taskRepository.findById(task.getId())).thenReturn(Optional.of(task));
         when(instanceRepository.findById(ins.getId())).thenReturn(Optional.of(ins));
         when(workflowRepository.findById(wfId)).thenReturn(Optional.of(w));
+        when(engine.executeFrom(any(), any(), eq(1), eq(w.getCreatedBy()), eq(null)))
+                .thenAnswer(inv -> {
+                    ins.setStatus(WorkflowInstanceEntity.Status.PENDING);
+                    return WorkflowEngine.NodeResult.NEEDS_APPROVAL;
+                });
 
         Map<String, Object> resp = controller.approve(task.getId(),
                 Map.of("comment", "LGTM"), testUser);
 
         assertEquals(0, resp.get("code"));
         assertTrue(resp.get("message").toString().contains("next node waiting"));
-        verify(taskRepository, times(2)).save(any(WorkflowTaskEntity.class));
+        verify(taskRepository).save(task);
+        verify(engine).executeFrom(any(), any(), eq(1), eq(w.getCreatedBy()), eq(null));
     }
 
     @Test
@@ -467,9 +474,15 @@ class WorkflowControllerTest {
         when(taskRepository.findById(task.getId())).thenReturn(Optional.of(task));
         when(instanceRepository.findById(ins.getId())).thenReturn(Optional.of(ins));
         when(workflowRepository.findById(wfId)).thenReturn(Optional.of(w));
+        when(engine.executeFrom(any(), any(), eq(1), eq(w.getCreatedBy()), eq(null)))
+                .thenAnswer(inv -> {
+                    ins.setStatus(WorkflowInstanceEntity.Status.COMPLETED);
+                    return WorkflowEngine.NodeResult.CONTINUE;
+                });
 
         Map<String, Object> resp = controller.approve(task.getId(), null, testUser);
 
+        verify(engine).executeFrom(any(), any(), eq(1), eq(w.getCreatedBy()), eq(null));
         assertTrue(resp.get("message").toString().contains("completed"));
         assertEquals(WorkflowInstanceEntity.Status.COMPLETED, ins.getStatus());
     }
@@ -489,7 +502,7 @@ class WorkflowControllerTest {
         when(workflowRepository.findById(wfId)).thenReturn(Optional.of(w));
 
         Map<String, Object> resp = controller.reject(task.getId(),
-                Map.of("comment", "no good"));
+                Map.of("comment", "no good"), testUser);
 
         assertEquals(0, resp.get("code"));
         assertEquals(WorkflowInstanceEntity.Status.FAILED, ins.getStatus());
@@ -504,7 +517,7 @@ class WorkflowControllerTest {
         when(taskRepository.findById(taskId)).thenReturn(Optional.empty());
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> controller.reject(taskId, null));
+                () -> controller.reject(taskId, null, testUser));
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
     }
 
@@ -514,7 +527,7 @@ class WorkflowControllerTest {
         when(taskRepository.findById(t.getId())).thenReturn(Optional.of(t));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> controller.reject(t.getId(), null));
+                () -> controller.reject(t.getId(), null, testUser));
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
     }
 
@@ -536,5 +549,172 @@ class WorkflowControllerTest {
                         i.getStatus() == WorkflowInstanceEntity.Status.FAILED));
         verify(notifier).notifyFailure(any(), eq(w.getId()), eq(w.getCreatedBy()),
                 eq(w.getName()), eq(w.getTenantId()));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void listInstances_nonAdminFiltersByApplicantTaskAndFormData() {
+        com.nocobase.approval.ApprovalRequestRepository reqRepo =
+                mock(com.nocobase.approval.ApprovalRequestRepository.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                controller, "approvalRequestRepository", reqRepo);
+        UUID wfId = UUID.randomUUID();
+
+        WorkflowInstanceEntity mineByReq = makeInstance(wfId);
+        WorkflowInstanceEntity mineByTask = makeInstance(wfId);
+        WorkflowInstanceEntity mineByForm = makeInstance(wfId);
+        mineByForm.setTriggerDataJson("{\"formData\":{\"applicant_id\":\"" + testUser.userId() + "\"}}");
+        mineByForm.setFinishedAt(Instant.now());
+        WorkflowEntity w = makeWorkflow();
+        w.setId(wfId);
+        when(workflowRepository.findById(wfId)).thenReturn(Optional.of(w));
+        WorkflowInstanceEntity stranger = makeInstance(wfId);
+        stranger.setTriggerDataJson("{\"applicantId\":\"" + UUID.randomUUID() + "\"}");
+
+        when(instanceRepository.findByWorkflowIdAndTenantIdOrderByStartedAtDesc(wfId, "tenant_default"))
+                .thenReturn(List.of(mineByReq, mineByTask, mineByForm, stranger));
+
+        com.nocobase.approval.ApprovalRequestEntity req1 = new com.nocobase.approval.ApprovalRequestEntity();
+        req1.setApplicantId(testUser.userId());
+        when(reqRepo.findByInstanceId(mineByReq.getId())).thenReturn(Optional.of(req1));
+
+        com.nocobase.approval.ApprovalRequestEntity reqOther = new com.nocobase.approval.ApprovalRequestEntity();
+        reqOther.setApplicantId(UUID.randomUUID());
+        when(reqRepo.findByInstanceId(mineByTask.getId())).thenReturn(Optional.of(reqOther));
+        when(reqRepo.findByInstanceId(mineByForm.getId())).thenReturn(Optional.empty());
+        when(reqRepo.findByInstanceId(stranger.getId())).thenReturn(Optional.empty());
+        when(taskRepository.existsByInstanceIdAndAssignee(mineByTask.getId(), testUser.userId()))
+                .thenReturn(true);
+        when(taskRepository.existsByInstanceIdAndAssignee(stranger.getId(), testUser.userId()))
+                .thenReturn(false);
+
+        Map<String, Object> resp = controller.listInstances(wfId, testUser);
+        List<Map<String, Object>> data = (List<Map<String, Object>>) resp.get("data");
+        assertEquals(3, data.size());
+
+        // 非管理员但非参与人查看详情必须 403
+        when(instanceRepository.findByIdAndTenantId(stranger.getId(), "tenant_default"))
+                .thenReturn(Optional.of(stranger));
+        when(taskRepository.findByInstanceId(stranger.getId())).thenReturn(List.of());
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> controller.getInstance(stranger.getId(), testUser));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+
+        // 任务参与者可查看，且 DTO 包含关联的 workflow 与 task 完成时间
+        WorkflowTaskEntity finishedTask = makeTask(mineByTask.getId(), WorkflowTaskEntity.Status.APPROVED);
+        finishedTask.setFinishedAt(Instant.now());
+        when(instanceRepository.findByIdAndTenantId(mineByTask.getId(), "tenant_default"))
+                .thenReturn(Optional.of(mineByTask));
+        when(taskRepository.findByInstanceId(mineByTask.getId())).thenReturn(List.of(finishedTask));
+        Map<String, Object> detail = (Map<String, Object>) controller.getInstance(mineByTask.getId(), testUser).get("data");
+        assertEquals("Approval Flow", detail.get("workflow_title"));
+        List<Map<String, Object>> tasks = (List<Map<String, Object>>) detail.get("tasks");
+        assertEquals(finishedTask.getFinishedAt().toString(), tasks.get(0).get("finished_at"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void listInstances_adminSeesAllAndIsMyInstanceHandlesFallbacks() {
+        SecurityContextHolder.setContext(new SecurityContextImpl(
+                new UsernamePasswordAuthenticationToken(testUser, "n/a",
+                        List.of(new SimpleGrantedAuthority("ROLE_ADMIN")))));
+        WorkflowInstanceEntity ins = makeInstance(UUID.randomUUID());
+        when(instanceRepository.findByTenantIdOrderByStartedAtDesc("tenant_default"))
+                .thenReturn(List.of(ins));
+        List<Map<String, Object>> data = (List<Map<String, Object>>) controller.listInstances(null, testUser).get("data");
+        assertEquals(1, data.size());
+        verify(taskRepository, never()).existsByInstanceIdAndAssignee(any(), any());
+
+        // isMyInstance 对坏 JSON 兜底为 false；对 null ctx 返回 false；对顶层 initiatorId 匹配
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                controller, "approvalRequestRepository", null);
+        ins.setTriggerDataJson("not-json");
+        assertEquals(false, org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                controller, "isMyInstance", ins, testUser.userId()));
+        ins.setTriggerDataJson(null);
+        assertEquals(false, org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                controller, "isMyInstance", ins, testUser.userId()));
+        ins.setTriggerDataJson("{\"initiatorId\":\"" + testUser.userId() + "\"}");
+        assertEquals(true, org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                controller, "isMyInstance", ins, testUser.userId()));
+    }
+
+    @Test
+    void createWebhookDefaultsUpdateAndDeleteTenantGuards() {
+        WorkflowController.CreateWorkflowRequest req = new WorkflowController.CreateWorkflowRequest(
+                "hook_flow", null, null, "posts", "{\"type\":\"webhook\"}", null, null, null);
+        ResponseEntity<Map<String, Object>> created = controller.create(req, testUser);
+        assertEquals(HttpStatus.CREATED, created.getStatusCode());
+        Map<String, Object> dto = (Map<String, Object>) created.getBody().get("data");
+        assertEquals("hook_flow", dto.get("title"));
+        String triggerJson = (String) dto.get("trigger_json");
+        assertTrue(triggerJson.contains("\"token\""));
+
+        // 非法 trigger_json 与不含 token 的 trigger 原样/容错处理
+        assertEquals("not-json", controller.ensureWebhookToken("not-json"));
+        assertEquals(null, controller.webhookTokenOf(workflowWithTrigger("not-json")));
+        String generatedTrigger = controller.ensureWebhookToken("{\"type\":\"webhook\"}");
+        assertTrue(generatedTrigger.contains("\"token\""));
+
+        WorkflowEntity w = makeWorkflow();
+        w.setTenantId("tenant_other");
+        when(workflowRepository.findByIdAndTenantId(w.getId(), "tenant_default")).thenReturn(Optional.of(w));
+        AuthenticatedUser crossUser = new AuthenticatedUser(testUser.userId(), "alice", "tenant_other");
+        ResponseStatusException updEx = assertThrows(ResponseStatusException.class,
+                () -> controller.update(w.getId(), new WorkflowController.UpdateWorkflowRequest(
+                        null, null, null, null, null, null, null, null), crossUser));
+        assertEquals(HttpStatus.FORBIDDEN, updEx.getStatusCode());
+        ResponseStatusException delEx = assertThrows(ResponseStatusException.class,
+                () -> controller.delete(w.getId(), crossUser));
+        assertEquals(HttpStatus.FORBIDDEN, delEx.getStatusCode());
+
+        // 同租户局部更新覆盖 trigger/nodes/edges 分支
+        w.setTenantId("tenant_default");
+        Map<String, Object> updated = controller.update(w.getId(),
+                new WorkflowController.UpdateWorkflowRequest(
+                        null, null, "desc", null, "{\"type\":\"manual\"}", "[]", "[]", false), testUser);
+        assertEquals(0, updated.get("code"));
+    }
+
+    private WorkflowEntity workflowWithTrigger(String triggerJson) {
+        WorkflowEntity w = new WorkflowEntity();
+        w.setTriggerJson(triggerJson);
+        return w;
+    }
+
+    @Test
+    void webhook_matchesTokenRunsGraphAndNotifiesFailure() {
+        WorkflowEntity w = makeWorkflow();
+        w.setTriggerJson("{\"type\":\"webhook\",\"token\":\"secret-tok\"}");
+        w.setNodesJson("[{\"id\":\"n1\",\"type\":\"APPROVAL\"},{\"id\":\"n2\",\"type\":\"END\"}]");
+        w.setEdgesJson("[{\"source\":\"n1\",\"target\":\"n2\"}]");
+        WorkflowEntity decoy = makeWorkflow();
+        decoy.setTriggerJson("{\"type\":\"manual\"}");
+        when(workflowRepository.findByWebhookToken("secret-tok")).thenReturn(List.of(decoy, w));
+        when(engine.executeGraphFrom(any(), any(), any(), any(), any()))
+                .thenReturn(WorkflowEngine.NodeResult.NEEDS_APPROVAL);
+
+        ResponseEntity<Map<String, Object>> resp = controller.webhook("secret-tok",
+                Map.of("record_id", "rec-42"));
+        assertEquals(HttpStatus.ACCEPTED, resp.getStatusCode());
+        Map<String, Object> data = (Map<String, Object>) resp.getBody().get("data");
+        assertEquals("rec-42", data.get("record_id"));
+        assertTrue(data.get("started_at") != null);
+
+        // 失败结果触发 notifyIfFailed 并返回 code=500
+        w.setEdgesJson("[]");
+        when(engine.executeFrom(any(), any(), anyInt(), any()))
+                .thenReturn(WorkflowEngine.NodeResult.FAILED);
+        WorkflowFailureNotifier notifier = mock(WorkflowFailureNotifier.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "failureNotifier", notifier);
+        ResponseEntity<Map<String, Object>> failedResp = controller.webhook("secret-tok", null);
+        assertEquals(500, failedResp.getBody().get("code"));
+        verify(notifier).notifyIfFailed(any(), eq(w.getId()), eq(w.getCreatedBy()),
+                eq(w.getName()), eq(w.getTenantId()));
+
+        // 未启用或 token 不匹配返回 404
+        w.setEnabled(false);
+        assertThrows(ResponseStatusException.class, () -> controller.webhook("secret-tok", null));
+        assertThrows(ResponseStatusException.class, () -> controller.webhook("unknown", null));
     }
 }

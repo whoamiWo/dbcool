@@ -76,6 +76,14 @@ public class ApprovalRequestEntity {
     @Column(name = "finished_at")
     private Instant finishedAt;
 
+    /** 发起审批时绑定的业务表（业务记录状态回写目标）。 */
+    @Column(name = "biz_collection", length = 64)
+    private String bizCollection;
+
+    /** 关联的业务记录 ID。 */
+    @Column(name = "biz_record_id", length = 64)
+    private String bizRecordId;
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
     public String getTenantId() { return tenantId; }
@@ -106,4 +114,8 @@ public class ApprovalRequestEntity {
     public void setSubmittedAt(Instant submittedAt) { this.submittedAt = submittedAt; }
     public Instant getFinishedAt() { return finishedAt; }
     public void setFinishedAt(Instant finishedAt) { this.finishedAt = finishedAt; }
+    public String getBizCollection() { return bizCollection; }
+    public void setBizCollection(String bizCollection) { this.bizCollection = bizCollection; }
+    public String getBizRecordId() { return bizRecordId; }
+    public void setBizRecordId(String bizRecordId) { this.bizRecordId = bizRecordId; }
 }

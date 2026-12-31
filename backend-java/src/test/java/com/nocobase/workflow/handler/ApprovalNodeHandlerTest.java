@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 
 import com.nocobase.tenant.TenantContext;
 import com.nocobase.workflow.NodeExecutionContext;
@@ -30,6 +31,17 @@ class ApprovalNodeHandlerTest {
     private final com.nocobase.auth.RoleRepository roleRepository = mock(com.nocobase.auth.RoleRepository.class);
     private final ApprovalNodeHandler handler = new ApprovalNodeHandler(
             instanceRepository, taskRepository, userRepository, userRoleRepository, roleRepository);
+
+    @BeforeEach
+    void activeAssignees() {
+        when(userRepository.findByIdAndTenantId(any(), any())).thenAnswer(inv -> {
+            com.nocobase.auth.UserEntity user = new com.nocobase.auth.UserEntity();
+            user.setId(inv.getArgument(0));
+            user.setTenantId(inv.getArgument(1));
+            user.setEnabled(true);
+            return Optional.of(user);
+        });
+    }
 
     @Test
     void singleAssignee_createsOneTask() {
@@ -215,6 +227,26 @@ class ApprovalNodeHandlerTest {
 
         assertEquals(NodeOutcome.FAILED, outcome);
         verify(taskRepository, never()).save(any(WorkflowTaskEntity.class));
+    }
+
+    @Test
+    void applicantAsAssignee_failsWithoutSelfApprovalTask() {
+        UUID applicant = UUID.randomUUID();
+        WorkflowInstanceEntity instance = new WorkflowInstanceEntity();
+        instance.setId(UUID.randomUUID());
+        instance.setTenantId("tenant_1");
+        instance.setStatus(WorkflowInstanceEntity.Status.RUNNING);
+        instance.setTriggerDataJson("{\"applicantId\":\"" + applicant + "\"}");
+        NodeExecutionContext ctx = mock(NodeExecutionContext.class);
+        when(ctx.instance()).thenReturn(instance);
+        when(ctx.node()).thenReturn(Map.of("id", "approval-1", "config",
+                Map.of("assignee", applicant.toString())));
+
+        NodeOutcome outcome = handler.execute(ctx);
+
+        assertEquals(NodeOutcome.FAILED, outcome);
+        verify(taskRepository, never()).save(any());
+        assertEquals(WorkflowInstanceEntity.Status.FAILED, instance.getStatus());
     }
 
     @Test

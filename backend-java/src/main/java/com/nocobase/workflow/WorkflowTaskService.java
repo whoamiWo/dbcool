@@ -82,10 +82,16 @@ public class WorkflowTaskService {
      * @return 更新后的工作流实例（PENDING=等待会签/下一审批节点，COMPLETED=全部完成）
      * @throws ResponseStatusException 404（任务不存在）/ 400（任务已处理）
      */
+    /**
+     * 带租户与操作人校验的审批通过：任务及其所属实例必须属于当前租户，
+     * 且操作人必须是任务指派人或同租户管理员。
+     */
     @Transactional
-    public ApproveOutcome approveTask(UUID taskId, String comment) {
-        WorkflowTaskEntity task = taskRepository.findById(taskId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Task 不存在"));
+    public ApproveOutcome approveTask(String tenantId, UUID taskId, String comment, UUID operatorId) {
+        String effectiveTenant = (tenantId != null && !tenantId.isBlank())
+                ? tenantId : TenantContext.currentTenantId();
+        WorkflowTaskEntity task = loadTenantTask(taskId, effectiveTenant);
+        assertOperatorAllowed(task, operatorId);
         if (task.getStatus() != WorkflowTaskEntity.Status.PENDING) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Task 已处理");
         }
@@ -133,17 +139,21 @@ public class WorkflowTaskService {
             } catch (Exception e) {
                 graphNodes = List.of();
             }
-            int nextIdx = instance.getCurrentNodeIndex() + 1;
-            if (nextIdx >= graphNodes.size()) {
+            UUID approvalRequestId = approvalRequestRepository.findByInstanceId(instance.getId())
+                    .map(com.nocobase.approval.ApprovalRequestEntity::getId).orElse(null);
+            String nextNodeId = resolveNextNodeId(task.getNodeId(), graphEdges, graphNodes,
+                    instance.getCurrentNodeIndex());
+            if (nextNodeId == null) {
                 // 当前已是最后一个节点 → 完成
                 instance.setStatus(WorkflowInstanceEntity.Status.COMPLETED);
                 instance.setFinishedAt(Instant.now());
                 instanceRepository.save(instance);
+                notifyResult(instance, true);
+                syncApprovalRequestQuietly(approvalRequestId);
                 return new ApproveOutcome(instance, false, 0);
             }
-            String startId = String.valueOf(graphNodes.get(nextIdx).get("id"));
             WorkflowEngine.NodeResult result =
-                    engine.executeGraphFrom(instance, graphNodes, graphEdges, startId, w.getCreatedBy());
+                    engine.executeGraphFrom(instance, graphNodes, graphEdges, nextNodeId, w.getCreatedBy(), approvalRequestId);
             log.info("[workflow-task] 图模式推进完成 instance={} result={}", instance.getId(), result);
             afterAdvance(instance, result);
             return new ApproveOutcome(instance, false, 0);
@@ -159,51 +169,24 @@ public class WorkflowTaskService {
         }
 
         int nextIdx = instance.getCurrentNodeIndex() + 1;
-        for (int i = nextIdx; i < nodes.size(); i++) {
-            Map<String, Object> node = nodes.get(i);
-            instance.setCurrentNodeIndex(i);
-
-            String nodeType = (String) node.get("type");
-            if ("APPROVAL".equals(nodeType)) {
-                // 下一个审批节点:创建 task
-                WorkflowTaskEntity nextTask = new WorkflowTaskEntity();
-                nextTask.setId(UUID.randomUUID());
-                nextTask.setInstanceId(instance.getId());
-                nextTask.setTenantId(instance.getTenantId());
-                nextTask.setNodeId((String) node.get("id"));
-                nextTask.setNodeType("APPROVAL");
-                nextTask.setAssignee(w.getCreatedBy());
-                nextTask.setStatus(WorkflowTaskEntity.Status.PENDING);
-                nextTask.setCreatedAt(Instant.now());
-                taskRepository.save(nextTask);
-
-                instance.setStatus(WorkflowInstanceEntity.Status.PENDING);
-                instanceRepository.save(instance);
-                notifyTodoTasks(instance);
-                return new ApproveOutcome(instance, false, 0);
-            } else if ("NOTIFICATION".equals(nodeType)) {
-                log.info("[workflow {} node {}] notification: {}", w.getId(), i, node.get("config"));
-            }
-        }
-
-        // 全部跑完
-        instance.setStatus(WorkflowInstanceEntity.Status.COMPLETED);
-        instance.setFinishedAt(Instant.now());
-        instanceRepository.save(instance);
-        notifyResult(instance, true);
-
+        UUID approvalRequestId = approvalRequestRepository.findByInstanceId(instance.getId())
+                .map(com.nocobase.approval.ApprovalRequestEntity::getId).orElse(null);
+        WorkflowEngine.NodeResult result = engine.executeFrom(
+                instance, nodes, nextIdx, w.getCreatedBy(), approvalRequestId);
+        afterAdvance(instance, result);
         return new ApproveOutcome(instance, false, 0);
     }
 
     /**
      * 驳回任务并把实例置为 FAILED。
-     *
-     * @param auditActor 审计操作者（webhook 场景可为 null，此时用任务 assignee）
+     * 仅允许同租户的指定审批人或同租户管理员（HTTP 入口强制要求已认证用户）。
      */
     @Transactional
-    public WorkflowInstanceEntity rejectTask(UUID taskId, String comment, UUID auditActor) {
-        WorkflowTaskEntity task = taskRepository.findById(taskId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Task 不存在"));
+    public WorkflowInstanceEntity rejectTask(String tenantId, UUID taskId, String comment, UUID auditActor) {
+        String effectiveTenant = (tenantId != null && !tenantId.isBlank())
+                ? tenantId : TenantContext.currentTenantId();
+        WorkflowTaskEntity task = loadTenantTask(taskId, effectiveTenant);
+        assertOperatorAllowed(task, auditActor);
         if (task.getStatus() != WorkflowTaskEntity.Status.PENDING) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Task 已处理");
         }
@@ -226,11 +209,11 @@ public class WorkflowTaskService {
                 "REJECT", "workflow_task", task.getId().toString(),
                 Map.of("workflow", wf != null ? wf.getId().toString() : "", "comment", task.getComment() == null ? "" : task.getComment()));
 
-        // R2：驳回把实例置为 FAILED，同样纳入统一失败通知（按实例去重）
-        if (failureNotifier != null) {
-            failureNotifier.notifyIfFailed(instance, instance.getWorkflowId(),
-                    actor, wf != null ? wf.getName() : null, instance.getTenantId());
-        }
+        // 审批被驳回：立即同步审批单状态并通知申请人/抄送人（不再误发“工作流执行失败”）
+        UUID approvalRequestId = approvalRequestRepository.findByInstanceId(instance.getId())
+                .map(com.nocobase.approval.ApprovalRequestEntity::getId).orElse(null);
+        syncApprovalRequestQuietly(approvalRequestId);
+        notifyResult(instance, false, task.getComment());
         return instance;
     }
 
@@ -368,23 +351,101 @@ public class WorkflowTaskService {
 
     /** 审批结束时通知申请人 + 抄送人（APPROVAL_RESULT）。 */
     private void notifyResult(WorkflowInstanceEntity instance, boolean approved) {
+        notifyResult(instance, approved, null);
+    }
+
+    private void notifyResult(WorkflowInstanceEntity instance, boolean approved, String comment) {
         try {
             var req = approvalRequestRepository.findByInstanceId(instance.getId()).orElse(null);
             if (req == null) return;
-            String title = approved ? "审批已通过" : "审批被驳回";
+            String title = (approved ? "审批已通过：" : "审批被驳回：") + shortTitle(req.getFormDataJson());
+            String body = comment != null && !comment.isBlank()
+                    ? "审批意见：" + comment
+                    : (approved ? "你的申请已审批通过，点击查看详情" : "你的申请已被驳回，点击查看详情与原因");
             String deeplink = "/approvals/" + req.getId();
             notifyDispatcher.notifyOne(NotifyDispatcher.APPROVAL_RESULT, req.getApplicantId(),
-                    new NotifyDispatcher.Payload(instance.getTenantId(), title, title,
-                            req.getId().toString(), deeplink, "NORMAL",
+                    new NotifyDispatcher.Payload(instance.getTenantId(), title, body,
+                            req.getId().toString(), deeplink, approved ? "NORMAL" : "HIGH",
                             "approval-result:" + req.getId()));
             for (var cc : approvalCcRepository.findByRequestId(req.getId())) {
                 notifyDispatcher.notifyOne(NotifyDispatcher.APPROVAL_RESULT, cc.getUserId(),
                         new NotifyDispatcher.Payload(instance.getTenantId(), title,
-                                "你关注的一条审批已结束", req.getId().toString(), deeplink,
+                                title + "（你关注的一条审批已结束）", req.getId().toString(), deeplink,
                                 "NORMAL", "approval-cc:" + req.getId()));
             }
         } catch (Exception e) {
             log.warn("[workflow-task] 审批结果通知失败 instance={}: {}", instance.getId(), e.getMessage());
+        }
+    }
+
+    /** 按当前节点出边解析下一审批/处理节点 ID；无出边时退回数组下标+1。 */
+    String resolveNextNodeId(String currentNodeId, List<Map<String, Object>> edges,
+                             List<Map<String, Object>> nodes, int currentNodeIndex) {
+        if (currentNodeId != null) {
+            for (Map<String, Object> e : edges) {
+                if (currentNodeId.equals(String.valueOf(e.get("source")))) {
+                    String target = String.valueOf(e.get("target"));
+                    for (Map<String, Object> n : nodes) {
+                        if (target.equals(String.valueOf(n.get("id")))) return target;
+                    }
+                }
+            }
+        }
+        int nextIdx = currentNodeIndex + 1;
+        return nextIdx < nodes.size() ? String.valueOf(nodes.get(nextIdx).get("id")) : null;
+    }
+
+    private WorkflowTaskEntity loadTenantTask(UUID taskId, String tenantId) {
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "缺少租户上下文");
+        }
+        WorkflowTaskEntity task = taskRepository.findById(taskId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Task 不存在"));
+        // task.tenant_id 为冗余字段：为空时回查 instance.tenant_id，两者均须与当前租户一致。
+        String taskTenant = task.getTenantId();
+        if (taskTenant == null || taskTenant.isBlank()) {
+            taskTenant = instanceRepository.findById(task.getInstanceId())
+                    .map(WorkflowInstanceEntity::getTenantId).orElse(null);
+        }
+        if (!tenantId.equals(taskTenant)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Task 不存在");
+        }
+        return task;
+    }
+
+    private void assertOperatorAllowed(WorkflowTaskEntity task, UUID operatorId) {
+        // HTTP 审批入口必须显式携带已认证操作人；外部回调走 approveByExternalBinding 精确绑定入口。
+        if (operatorId == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "缺少已认证的操作人");
+        }
+        if (task.getAssignee() != null && task.getAssignee().equals(operatorId)) return;
+        // 管理员角色仅可在本租户（loadTenantTask 已强制校验 task 与 tenantId 一致）内代办处理。
+        var ctx = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (ctx != null && ctx.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))) {
+            return;
+        }
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "您不是该审批任务的审批人，无权操作");
+    }
+
+    private void syncApprovalRequestQuietly(UUID approvalRequestId) {
+        if (approvalRequestId == null || approvalService == null) return;
+        try {
+            approvalRequestRepository.findById(approvalRequestId)
+                    .ifPresent(r -> approvalService.syncStatus(r, null));
+        } catch (Exception e) {
+            log.warn("[workflow-task] 同步审批单据状态失败 requestId={}: {}", approvalRequestId, e.getMessage());
+        }
+    }
+
+    private String shortTitle(String formDataJson) {
+        try {
+            var m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(formDataJson == null ? "{}" : formDataJson);
+            String t = m.path("title").asText("");
+            if (t.isEmpty()) t = m.path("applicant").asText("");
+            return t.isEmpty() ? "审批单" : (t.length() > 20 ? t.substring(0, 20) + "…" : t);
+        } catch (Exception e) {
+            return "审批单";
         }
     }
 }

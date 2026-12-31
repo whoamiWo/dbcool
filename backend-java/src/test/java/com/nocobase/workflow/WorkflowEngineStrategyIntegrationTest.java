@@ -83,6 +83,14 @@ class WorkflowEngineStrategyIntegrationTest {
         f.setAccessible(true);
         f.set(httpHandler, httpRestTemplate);
 
+        com.nocobase.auth.UserRepository userRepository = mock(com.nocobase.auth.UserRepository.class);
+        when(userRepository.findByIdAndTenantId(any(), any())).thenAnswer(inv -> {
+            com.nocobase.auth.UserEntity user = new com.nocobase.auth.UserEntity();
+            user.setId(inv.getArgument(0));
+            user.setTenantId(inv.getArgument(1));
+            user.setEnabled(true);
+            return Optional.of(user);
+        });
         engine = new WorkflowEngine(
                 instanceRepository,
                 taskRepository,
@@ -92,7 +100,7 @@ class WorkflowEngineStrategyIntegrationTest {
                 objectMapper,
                 new WorkflowNodeHandlerRegistry(List.of(
                         new ApprovalNodeHandler(instanceRepository, taskRepository,
-                        mock(com.nocobase.auth.UserRepository.class),
+                        userRepository,
                         mock(com.nocobase.auth.UserRoleRepository.class),
                         mock(com.nocobase.auth.RoleRepository.class)),
                         new NotificationNodeHandler(workflowRepository, messageRepository, notificationService),
