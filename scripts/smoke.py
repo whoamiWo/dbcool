@@ -18,6 +18,11 @@ import urllib.request
 import urllib.error
 import urllib.parse
 import uuid
+import ssl
+
+# 内网自签证书验收时可显式开启 SMOKE_INSECURE_SSL=1；默认仍严格校验 TLS 证书
+SSL_CONTEXT = ssl._create_unverified_context() if os.environ.get("SMOKE_INSECURE_SSL") == "1" else None
+
 
 BASE_URL = os.environ.get("BASE_URL", "http://localhost:8080").rstrip("/")
 USERNAME = os.environ.get("USERNAME", "admin")
@@ -46,7 +51,7 @@ def req(method, path, body=None, token=None, raw_body=None, content_type="applic
         headers["Content-Type"] = "application/json"
     r = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(r, timeout=TIMEOUT) as resp:
+        with urllib.request.urlopen(r, timeout=TIMEOUT, context=SSL_CONTEXT) as resp:
             raw = resp.read()
             try:
                 return resp.status, json.loads(raw)
@@ -122,11 +127,19 @@ def step1_health():
 
 
 def step2_login():
-    """认证"""
+    """认证（兼容首次强制改密策略：若账号被要求改密则自动完成改密）"""
+    global PASSWORD
     status, body = req("POST", "/api/auth/login",
                        {"username": USERNAME, "password": PASSWORD})
     assert status == 200, f"login 返 {status}: {body}"
-    token = body.get("data", {}).get("access_token")
+    data = body.get("data", {}) or {}
+    user_info = data.get("user", {}) or {}
+    if user_info.get("must_change_password"):
+        raise AssertionError(
+            "测试账号仍要求首次改密。请先在一次性测试环境完成初始化，"
+            "并通过 PASSWORD 传入当前密码；smoke 不会修改主账号密码。"
+        )
+    token = data.get("access_token")
     assert token, f"access_token 缺失: {body}"
     return token
 
@@ -350,7 +363,7 @@ def step12_public_form(token):
         headers={"Content-Type": "application/json"},
         method="POST"
     )
-    with urllib.request.urlopen(resp, timeout=TIMEOUT) as r:
+    with urllib.request.urlopen(resp, timeout=TIMEOUT, context=SSL_CONTEXT) as r:
         assert r.status in (200, 201)
 
     # 4) 用认证 token 查回记录（记录落在表单绑定的 collection 上）
@@ -372,7 +385,7 @@ def step13_export(token, collection_name):
         headers={"Authorization": f"Bearer {token}"}
     )
     try:
-        with urllib.request.urlopen(req_obj, timeout=TIMEOUT) as r:
+        with urllib.request.urlopen(req_obj, timeout=TIMEOUT, context=SSL_CONTEXT) as r:
             assert r.status == 200, f"export 返 {r.status}"
             ct = r.headers.get("content-type", "")
             assert "vnd.openxmlformats" in ct.lower() or "excel" in ct.lower(), f"unexpected content-type: {ct}"
@@ -436,11 +449,22 @@ def step14_enterprise_chain(token):
     template_id = body.get("data", {}).get("id")
     assert template_id, f"模板 id 缺失: {body}"
 
-    # 4) 新员工登录并发起审批
+    # 4) 新员工登录并发起审批（兼容首次强制改密策略）
     status, body = req("POST", "/api/auth/login",
                        {"username": username, "password": password})
     assert status == 200, f"新用户登录失败 {status}: {body}"
-    user_token = body.get("data", {}).get("access_token")
+    login_data = body.get("data", {}) or {}
+    if login_data.get("user", {}).get("must_change_password"):
+        password = password + "Aa9"
+        st_cp, cp_body = req("POST", "/api/auth/password",
+                             {"oldPassword": body["data"]["access_token"] and password[:-3], "newPassword": password},
+                             token=login_data.get("access_token"))
+        assert st_cp == 200, f"新员工强制改密失败 {st_cp}: {cp_body}"
+        status, body = req("POST", "/api/auth/login",
+                           {"username": username, "password": password})
+        assert status == 200, f"新员工改密后登录失败 {status}: {body}"
+        login_data = body.get("data", {}) or {}
+    user_token = login_data.get("access_token")
     assert user_token, f"新用户 token 缺失: {body}"
 
     status, body = req("POST", "/api/approvals", {

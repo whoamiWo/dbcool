@@ -57,7 +57,8 @@ python3 - SHA256SUMS <<'PY' || fail "SHA256SUMS 未覆盖离线安装必需文�
 import sys
 from pathlib import Path
 required = {"images.tar", "docker-compose.offline.yml", ".env.example",
-            "install-offline.sh", "offline-smoke.py", "image-tags.txt"}
+            "install-offline.sh", "offline-smoke.py", "image-tags.txt",
+            "scripts/db-init/01-extensions.sql"}
 listed = set()
 try:
     for raw in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
@@ -80,6 +81,7 @@ fi
 [[ -f "$ENV_FILE" ]] || fail "缺少 $ENV_FILE"
 [[ -f image-tags.txt ]] || fail "离线包缺少 image-tags.txt"
 [[ -f offline-smoke.py ]] || fail "离线包缺少 offline-smoke.py"
+[[ -s scripts/db-init/01-extensions.sql ]] || fail "离线包缺少非空 scripts/db-init/01-extensions.sql"
 
 if [[ -f "$ENV_FILE" ]]; then
   ENV_INSTANCE_ID="$(python3 - "$ENV_FILE" <<'PY'
@@ -233,6 +235,108 @@ while IFS= read -r image; do
     || fail "离线包缺少精确镜像 $image（image-tags.txt 与 images.tar 不一致）"
 done < image-tags.txt
 
+# Docker bind-mount 若发现宿主源路径不存在会自动创建同名“目录”。
+# 离线包按安全白名单不含 certs/，因此必须在首次 compose up 前把证书落盘为普通文件，
+# 否则后续开启 TLS（PUBLIC_HOST 非空或 ENABLE_TLS=1）时 nginx 会因证书是目录而启动失败，
+# 运维用 openssl 覆盖同名路径也会报 “Is a directory”。
+ensure_frontend_certs() {
+  python3 - "$ENV_FILE" <<'PY'
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+cert_dir_value = "./certs"
+public_host = ""
+server_name = ""
+for raw in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+    line = raw.strip()
+    if not line or line.startswith("#"):
+        continue
+    if line.startswith("export "):
+        line = line[7:].lstrip()
+    key, sep, value = line.partition("=")
+    if not sep:
+        continue
+    key, value = key.strip(), value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1]
+    elif " #" in value:
+        value = value.split(" #", 1)[0].rstrip()
+    if key == "FRONTEND_CERT_DIR" and value:
+        cert_dir_value = value
+    elif key == "PUBLIC_HOST":
+        public_host = value
+    elif key == "SERVER_NAME":
+        server_name = value
+
+if not re.fullmatch(r"[A-Za-z0-9_./-]+", cert_dir_value) or ".." in cert_dir_value.split("/"):
+    print(f"❌ FRONTEND_CERT_DIR 路径不合法: {cert_dir_value}", file=sys.stderr)
+    raise SystemExit(2)
+
+cert_dir = Path(cert_dir_value).resolve()
+fullchain = cert_dir / "fullchain.pem"
+privkey = cert_dir / "privkey.pem"
+if fullchain.is_file() and privkey.is_file():
+    raise SystemExit(0)
+
+cert_dir.mkdir(parents=True, exist_ok=True)
+for target in (fullchain, privkey):
+    if target.is_symlink():
+        print(f"❌ 证书路径不允许为符号链接: {target}", file=sys.stderr)
+        raise SystemExit(2)
+    if target.is_dir():
+        try:
+            target.rmdir()
+        except OSError:
+            print(f"❌ 证书目标是非空目录，拒绝删除或覆盖: {target}", file=sys.stderr)
+            raise SystemExit(2)
+
+sans = ["DNS:localhost", "IP:127.0.0.1"]
+host_tokens = (server_name or public_host).strip().split()
+host = host_tokens[0] if host_tokens else ""
+if host and re.fullmatch(r"[A-Za-z0-9.-]+", host):
+    label = f"IP:{host}" if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", host) else f"DNS:{host}"
+    if label not in sans:
+        sans.append(label)
+
+tmp_key = cert_dir / f".privkey.pem.tmp.{os.getpid()}"
+tmp_cert = cert_dir / f".fullchain.pem.tmp.{os.getpid()}"
+try:
+    openssl_args = [
+        "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650",
+        "-keyout", str(tmp_key), "-out", str(tmp_cert),
+        "-subj", "/C=CN/O=Self-Signed/CN=localhost",
+        "-addext", "subjectAltName=" + ",".join(sans),
+    ]
+    if subprocess.run(["bash", "-c", "command -v openssl >/dev/null 2>&1"]).returncode == 0:
+        cmd = ["openssl", *openssl_args]
+    else:
+        cmd = ["docker", "run", "--rm", "-v", f"{cert_dir}:/cert-tmp:rw",
+               "pgvector/pgvector:pg16", "openssl", *[
+                   a.replace(str(cert_dir) + "/", "/cert-tmp/") for a in openssl_args
+               ]]
+    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+    if not tmp_cert.is_file() or tmp_cert.stat().st_size == 0 or not tmp_key.is_file() or tmp_key.stat().st_size == 0:
+        raise RuntimeError("生成的证书为空")
+    tmp_key.chmod(0o600)
+    tmp_cert.chmod(0o644)
+    os.replace(tmp_key, privkey)
+    os.replace(tmp_cert, fullchain)
+except Exception as exc:
+    print(f"❌ 自签证书初始化失败: {exc}", file=sys.stderr)
+    raise SystemExit(2)
+finally:
+    for p in (tmp_key, tmp_cert):
+        try:
+            p.unlink(missing_ok=True)
+        except OSError:
+            pass
+PY
+}
+ensure_frontend_certs || fail "前端证书文件准备失败（不得为空目录或符号链接），未启动服务" 2
+
 log "启动服务（APP_VERSION=$APP_VERSION）"
 compose up -d --no-build
 
@@ -241,10 +345,23 @@ health_timeout="${OFFLINE_HEALTH_TIMEOUT_SECONDS:-300}"
 [[ "$health_timeout" =~ ^[0-9]+$ ]] || fail "OFFLINE_HEALTH_TIMEOUT_SECONDS 必须是非负整数"
 [[ "${SMOKE_BASE_URL:-}" != *\$* && "${PUBLIC_HOST:-}" != *\$* ]] \
   || fail "SMOKE_BASE_URL / PUBLIC_HOST 不得包含未展开的环境变量表达式"
-[[ "${FRONTEND_PORT:-80}" =~ ^[0-9]+$ && "${FRONTEND_TLS_PORT:-443}" =~ ^[0-9]+$ ]] \
-  || fail "FRONTEND_PORT / FRONTEND_TLS_PORT 必须是端口数字"
-[[ "${JAVA_PORT:-8080}" =~ ^[0-9]+$ && "${PYTHON_PORT:-8000}" =~ ^[0-9]+$ ]] \
-  || fail "JAVA_PORT / PYTHON_PORT 必须是端口数字"
+python3 - "$ENV_FILE" <<'PY' || fail "FRONTEND_PORT / FRONTEND_TLS_PORT / JAVA_PORT / PYTHON_PORT 必须是端口数字"
+import sys
+from pathlib import Path
+ports = {"FRONTEND_PORT": "80", "FRONTEND_TLS_PORT": "443", "JAVA_PORT": "8080", "PYTHON_PORT": "8000"}
+for raw in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+    line = raw.strip()
+    if not line or line.startswith("#"):
+        continue
+    key, sep, value = line.partition("=")
+    key = key.strip()
+    if sep and key in ports and value.strip():
+        ports[key] = value.strip().strip("\"'")
+for name, port in ports.items():
+    if not port.isdigit() or not (1 <= int(port) <= 65535):
+        print(f"{name}={port} 非法", file=sys.stderr)
+        raise SystemExit(1)
+PY
 deadline=$((SECONDS + health_timeout))
 frontend_ready=0
 health_failure_service=""
@@ -316,6 +433,27 @@ done
 
 if [[ "$frontend_ready" != 1 ]]; then
   printf '❌ 服务健康检查失败或超时：%s\n' "${health_failure_service:-unknown}" >&2
+  if [[ "${health_failure_service:-}" == "frontend HTTP readiness" ]]; then
+    python3 offline-smoke.py --env-file .env --frontend-only 2>&1 | tail -n 4 >&2 || true
+    python3 - "$ENV_FILE" <<'PY' >&2 || true
+import re, sys
+from pathlib import Path
+vals = {}
+for raw in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+    line = raw.strip()
+    if line and not line.startswith("#") and "=" in line:
+        k, v = line.split("=", 1)
+        vals[k.strip()] = v.strip().strip("\"'")
+pub = vals.get("PUBLIC_HOST", "")
+if pub and not vals.get("SMOKE_BASE_URL") and not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", pub) and pub not in {"localhost", "::1"}:
+    import socket
+    try:
+        socket.getaddrinfo(pub, None)
+    except OSError:
+        print(f"提示：PUBLIC_HOST={pub} 在本机 DNS//etc/hosts 中不可解析，导致 smoke 无法连接 https://{pub}。"
+              f"若域名已指向本机请确认本机解析，否则请在 .env 中设置 SMOKE_BASE_URL（如 http://127.0.0.1:<FRONTEND_PORT>，需与证书 SAN 匹配时改用可达域名或 127.0.0.1）。", file=sys.stderr)
+PY
+  fi
   failed_service="${health_failure_service%% *}"
   log_text="$(compose logs --tail 40 "$failed_service" 2>&1 || true)"
   LOG_TEXT="$log_text" python3 - .env <<'PY'
@@ -350,15 +488,35 @@ fi
 log "执行离线 smoke"
 python3 offline-smoke.py --env-file .env || fail "OFFLINE_SMOKE_FAILED：离线健康 smoke 未通过" 1
 
-frontend_port="$(python3 - .env <<'PY'
+access_url="$(python3 - .env <<'PY'
 import sys
 from pathlib import Path
-port = "80"
+vals = {}
 for raw in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
-    key, separator, value = raw.partition("=")
-    if separator and key.strip() == "FRONTEND_PORT":
-        port = value.strip()
-print(port)
+    line = raw.strip()
+    if not line or line.startswith("#"):
+        continue
+    key, separator, value = line.partition("=")
+    if separator:
+        vals[key.strip()] = value.strip().strip("\"'")
+flag = vals.get("ENABLE_TLS", "").strip()
+tls = flag == "1" if flag else bool(vals.get("PUBLIC_HOST", "").strip())
+host = vals.get("PUBLIC_HOST", "").strip()
+if vals.get("SMOKE_BASE_URL"):
+    print(vals["SMOKE_BASE_URL"])
+elif tls:
+    target = host or "127.0.0.1"
+    port = vals.get("FRONTEND_TLS_PORT", "443")
+    suffix = "" if port == "443" else f":{port}"
+    print(f"https://{target}{suffix}")
+elif host:
+    port = vals.get("FRONTEND_PORT", "80")
+    suffix = "" if port == "80" else f":{port}"
+    print(f"http://{host}{suffix}")
+else:
+    port = vals.get("FRONTEND_PORT", "80")
+    suffix = "" if port == "80" else f":{port}"
+    print(f"http://localhost{suffix}")
 PY
 )"
-printf '✅ 安装完成。请访问 http://localhost:%s\n' "$frontend_port"
+printf '✅ 安装完成。请访问 %s\n' "$access_url"

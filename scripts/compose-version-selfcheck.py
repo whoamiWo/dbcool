@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -181,6 +182,37 @@ def check_compose_configs(tmp: Path) -> bool:
     ok &= report("离线 compose 使用所选 APP_VERSION tag",
                  offline_cfg.returncode == 0 and expected.issubset(set(offline_cfg.stdout.splitlines())),
                  f"exit={offline_cfg.returncode}")
+    # ENABLE_TLS 未显式设置时必须传空串给容器，让 render_nginx.py 按 PUBLIC_HOST 自动判定 TLS；
+    # 若 compose 写死默认 0 会把 PUBLIC_HOST 域名模式的 HTTPS 短路成纯 HTTP，导致 offline-smoke 探测 https 失败。
+    prod_doc = yaml.safe_load(production.read_text(encoding="utf-8"))
+    tls_expr = prod_doc["services"]["frontend"]["environment"].get("ENABLE_TLS", "")
+    ok &= report("生产 compose 未把 ENABLE_TLS 写死默认 0（保留 PUBLIC_HOST 自动 TLS）",
+                 tls_expr == "${ENABLE_TLS:-}", f"expr={tls_expr!r}")
+    offline_tls_doc = yaml.safe_load(offline.read_text(encoding="utf-8"))
+    offline_tls_expr = offline_tls_doc["services"]["frontend"]["environment"].get("ENABLE_TLS", "")
+    ok &= report("离线 compose 未把 ENABLE_TLS 写死默认 0",
+                 offline_tls_expr == "${ENABLE_TLS:-}", f"expr={offline_tls_expr!r}")
+    # 防漂移断言：离线 / blue-green（含 green 副本）的 Java 环境变量必须与主 compose 对齐，
+    # 否则在 .env 配置的限流、CORS、钉钉/OIDC 参数会静默传不进容器（曾实测漏 5 项且限流回落默认 5）。
+    bg_doc = yaml.safe_load(blue_green.read_text(encoding="utf-8"))
+    prod_java_env = prod_doc["services"]["backend-java"].get("environment", {})
+    for label, doc, svc in (("离线 compose", offline_tls_doc, "backend-java"),
+                            ("blue-green compose green 副本", bg_doc, "backend-java-green")):
+        svc_env = doc["services"][svc].get("environment", {})
+        diff_keys = sorted(set(prod_java_env) ^ set(svc_env))
+        value_diff = sorted(k for k in (set(prod_java_env) & set(svc_env))
+                            if prod_java_env[k] != svc_env[k])
+        ok &= report(f"{label} {svc} 环境变量与主 compose 完全一致",
+                     not diff_keys and not value_diff,
+                     f"缺/多键={diff_keys[:6]}; 值差异={value_diff[:6]}")
+    for label, doc, svc in (("主 compose", prod_doc, "backend-java"),
+                            ("离线 compose", offline_tls_doc, "backend-java"),
+                            ("blue-green green 副本", bg_doc, "backend-java-green")):
+        env_map = doc["services"][svc]["environment"]
+        ok &= report(f"{label} 登录限流默认 60 且透传 OIDC 开关",
+                     env_map.get("RATELIMIT_LOGIN_LIMIT") == "${RATELIMIT_LOGIN_LIMIT:-60}"
+                     and env_map.get("OIDC_ENABLED") == "${OIDC_ENABLED:-false}",
+                     f"RATELIMIT_LOGIN_LIMIT={env_map.get('RATELIMIT_LOGIN_LIMIT')!r}")
     return bool(ok)
 
 
@@ -209,11 +241,13 @@ def check_offline_package(tmp: Path) -> bool:
     (fixture / "scripts").mkdir(parents=True)
     (fixture / "packaging/offline").mkdir(parents=True)
     (fixture / "dist").mkdir()
-    for rel in ("scripts/package-offline.sh", "scripts/offline-smoke.py", "docker-compose.yml",
+    for rel in ("scripts/package-offline.sh", "scripts/offline-smoke.py",
+                "scripts/db-init/01-extensions.sql", "docker-compose.yml",
                 "packaging/offline/install-offline.sh"):
         target = fixture / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / rel, target)
+    (fixture / "packaging/offline/install-offline.sh").chmod(0o755)
     bin_dir, docker_log = tmp / "offline-bin", tmp / "offline-docker.log"
     fake_docker_bin(bin_dir, docker_log)
     images_file = tmp / "package-images.txt"
@@ -229,26 +263,114 @@ def check_offline_package(tmp: Path) -> bool:
                          env={**base_env, "APP_VERSION": RELEASE_TAG})
     ok &= report("离线打包缺本地镜像时失败", missing_images.returncode == 2 and "镜像缺失" in missing_images.stderr,
                  f"exit={missing_images.returncode}")
+
+    # 所有包资产前置条件都必须早于 docker build / save；fake Docker 日志用于证明零写操作。
+    def guarded_missing_asset(label: str, asset: Path, setup: Callable[[], object], expected: str) -> None:
+        nonlocal ok
+        original = asset.read_bytes() if asset.exists() else None
+        original_mode = asset.stat().st_mode if asset.exists() else None
+        setup()
+        build_guard = fixture / "scripts/build-images.sh"
+        build_guard.write_text(
+            "#!/usr/bin/env bash\nprintf 'build-images|%s\\n' \"$*\" >> \"$MOCK_DOCKER_LOG\"\n",
+            encoding="utf-8")
+        build_guard.chmod(0o755)
+        docker_log.write_text("", encoding="utf-8")
+        result = run(["bash", "scripts/package-offline.sh"], cwd=fixture,
+                     env={**base_env, "MOCK_IMAGE_POLICY": "all", "APP_VERSION": RELEASE_TAG})
+        calls = docker_log.read_text(encoding="utf-8")
+        asset_ok = result.returncode == 2 and expected in result.stderr and not calls
+        ok &= report(label, asset_ok, f"exit={result.returncode}; calls={calls!r}")
+        if original is None:
+            asset.unlink(missing_ok=True)
+        else:
+            asset.write_bytes(original)
+            assert original_mode is not None
+            asset.chmod(original_mode)
+
+    installer_source = fixture / "packaging/offline/install-offline.sh"
+    smoke_source = fixture / "scripts/offline-smoke.py"
+    initdb_source = fixture / "scripts/db-init/01-extensions.sql"
+    guarded_missing_asset("离线打包缺 installer 在 Docker build/save 前失败",
+                          installer_source, installer_source.unlink, "install-offline.sh")
+    guarded_missing_asset("离线打包 installer 不可执行在 Docker build/save 前失败",
+                          installer_source, lambda: installer_source.chmod(0o644), "不可执行")
+    guarded_missing_asset("离线打包缺 smoke 在 Docker build/save 前失败",
+                          smoke_source, smoke_source.unlink, "offline-smoke.py")
+    guarded_missing_asset("离线打包缺 initdb SQL 在 Docker build/save 前失败",
+                          initdb_source, initdb_source.unlink, "01-extensions.sql")
+    guarded_missing_asset("离线打包空 initdb SQL 在 Docker build/save 前失败",
+                          initdb_source, lambda: initdb_source.write_bytes(b""), "为空")
+
+    def package_with_tools(label: str, tools_dir: Path, expected: str) -> None:
+        nonlocal ok
+        for tool in ("bash", "dirname", "mktemp", "mkdir", "rm", "sed", "grep"):
+            resolved = shutil.which(tool)
+            if resolved:
+                (tools_dir / tool).symlink_to(resolved)
+        docker_log.write_text("", encoding="utf-8")
+        result = run(["bash", "scripts/package-offline.sh", "--skip-build"], cwd=fixture,
+                     env={**base_env, "PATH": f"{tools_dir}:{bin_dir}",
+                          "MOCK_IMAGE_POLICY": "all", "APP_VERSION": RELEASE_TAG})
+        calls = docker_log.read_text(encoding="utf-8")
+        ok &= report(label, result.returncode == 2 and expected in result.stderr and not calls,
+                     f"exit={result.returncode}; stderr={result.stderr.strip()}; calls={calls!r}")
+
+    no_python = tmp / "package-no-python-tools"
+    no_python.mkdir()
+    package_with_tools("离线打包缺 python3 在 Docker build/save 前失败", no_python, "python3")
+    no_yaml = tmp / "package-no-yaml-tools"
+    no_yaml.mkdir()
+    (no_yaml / "python3").write_text(
+        "#!/usr/bin/env bash\n"
+        "if [[ \"${1:-}\" == -c ]]; then exit 1; fi\n"
+        "exec /usr/bin/python3 \"$@\"\n", encoding="utf-8")
+    (no_yaml / "python3").chmod(0o755)
+    package_with_tools("离线打包缺 PyYAML 在 Docker build/save 前失败", no_yaml, "PyYAML")
+
     image_names = [f"{REGISTRY}/dbcool-{service}:{RELEASE_TAG}" for service in APP_SERVICES]
     image_names.extend(("pgvector/pgvector:pg16", "redis:7.4-alpine",
                         "minio/minio:RELEASE.2025-09-07T16-13-09Z", "rabbitmq:3.13.7-management-alpine"))
     images_file.write_text("\n".join(image_names) + "\n", encoding="utf-8")
+    decoy_key = fixture / "packaging/offline/certs/server.key"
+    decoy_key.parent.mkdir()
+    decoy_key.write_text("selfcheck decoy private key\n", encoding="utf-8")
+    decoy_pem = fixture / "nested/certs/private.pem"
+    decoy_pem.parent.mkdir(parents=True)
+    decoy_pem.write_text("selfcheck decoy certificate\n", encoding="utf-8")
+    decoy_unknown = fixture / "packaging/offline/unknown.txt"
+    decoy_unknown.write_text("must not be packaged\n", encoding="utf-8")
+    (fixture / "packaging/offline/empty-dir").mkdir()
     success = run(["bash", "scripts/package-offline.sh", "--skip-build"], cwd=fixture,
                   env={**base_env, "MOCK_IMAGE_POLICY": "all", "APP_VERSION": RELEASE_TAG})
     base_env = {key: value for key, value in base_env.items()
                 if key not in {"MOCK_DOCKER_LOG", "MOCK_IMAGES_FILE", "MOCK_IMAGE_POLICY"}}
     base_env["PATH"] = os.environ.get("PATH", "/usr/bin:/bin")
     out = fixture / "packaging/offline"
-    sample, generated_compose = out / ".env.example", out / "docker-compose.offline.yml"
     archive = fixture / "dist" / f"dbcool-offline-{RELEASE_TAG}.tar.gz"
-    generated_ok = success.returncode == 0 and sample.exists() and generated_compose.exists() \
-        and (out / "offline-smoke.py").exists() and (out / "image-tags.txt").exists() and archive.exists()
+    generated_ok = success.returncode == 0 and archive.exists() \
+        and not (out / "images.tar").exists() and not (out / "SHA256SUMS").exists() \
+        and not (out / ".env.example").exists() and not (out / "docker-compose.offline.yml").exists() \
+        and not any((fixture / "dist").glob(".offline-staging.*"))
     if generated_ok:
+        extract_dir = tmp / "offline-package-content"
+        extract_dir.mkdir()
+        extracted = subprocess.run(["tar", "-xzf", str(archive), "-C", str(extract_dir)],
+                                   text=True, capture_output=True, check=False)
+        generated_ok &= extracted.returncode == 0
+        package_root = extract_dir / "offline"
+        sample, generated_compose = package_root / ".env.example", package_root / "docker-compose.offline.yml"
+        generated_ok &= sample.exists() and generated_compose.exists() \
+            and (package_root / "offline-smoke.py").exists() and (package_root / "image-tags.txt").exists() \
+            and (package_root / "scripts/db-init/01-extensions.sql").is_file()
+        if not generated_ok:
+            ok &= report("离线包白名单资产可读取", False, extracted.stderr.strip())
+            return bool(ok)
         generated_ok &= f"APP_VERSION={RELEASE_TAG}" in sample.read_text(encoding="utf-8")
-        generated_ok &= set((out / "image-tags.txt").read_text(encoding="utf-8").splitlines()) == set(image_names)
+        generated_ok &= set((package_root / "image-tags.txt").read_text(encoding="utf-8").splitlines()) == set(image_names)
         sums = {line.split(None, 1)[1].lstrip("* ").strip()
-                for line in (out / "SHA256SUMS").read_text(encoding="utf-8").splitlines()}
-        generated_ok &= {"offline-smoke.py", "image-tags.txt"} <= sums
+                for line in (package_root / "SHA256SUMS").read_text(encoding="utf-8").splitlines()}
+        generated_ok &= {"offline-smoke.py", "image-tags.txt", "scripts/db-init/01-extensions.sql"} <= sums
         parsed = yaml.safe_load(generated_compose.read_text(encoding="utf-8"))
         generated_ok &= all("${APP_VERSION:?" in parsed["services"][service]["image"] for service in APP_SERVICES)
         generated_ok &= "# OFFLINE_INSTANCE_ID=default" in sample.read_text(encoding="utf-8")
@@ -273,8 +395,20 @@ def check_offline_package(tmp: Path) -> bool:
         ok &= report("离线卷与网络默认隔离且支持独立实例 ID", resource_isolation_ok and instance_isolation_ok,
                      f"default={resource_isolation_ok}; custom={instance_isolation_ok}; exit={custom_instance.returncode}")
         tar_result = subprocess.run(["tar", "-tzf", str(archive)], text=True, capture_output=True, check=False)
-        generated_ok &= tar_result.returncode == 0 and "offline/offline-smoke.py" in tar_result.stdout \
-            and "offline/image-tags.txt" in tar_result.stdout
+        entries = tar_result.stdout.splitlines()
+        expected_entries = {"offline/docker-compose.offline.yml", "offline/.env.example",
+                            "offline/install-offline.sh", "offline/offline-smoke.py",
+                            "offline/image-tags.txt", "offline/SHA256SUMS", "offline/images.tar",
+                            "offline/scripts/db-init/01-extensions.sql"}
+        whitelist_ok = tar_result.returncode == 0 and set(entries) == expected_entries \
+            and not any("certs/" in entry or "unknown" in entry or "empty-dir" in entry for entry in entries)
+        generated_ok &= whitelist_ok
+        ok &= report("离线 tar 精确白名单：排除未知文件、私钥、PEM 和空目录，包含 initdb SQL",
+                     whitelist_ok, f"entries={entries}")
+        staging_leak_ok = decoy_key.exists() and decoy_unknown.exists() \
+            and not (out / "images.tar").exists() and not (out / "SHA256SUMS").exists()
+        generated_ok &= staging_leak_ok
+        ok &= report("离线构建产物不写入源码 packaging/offline", staging_leak_ok)
     ok &= report("离线包包含 smoke/镜像清单且 SHA256 与 tar 覆盖", generated_ok,
                  f"exit={success.returncode}; stderr={success.stderr.strip()}")
     return bool(ok)
@@ -293,7 +427,9 @@ def check_offline_installer(tmp: Path) -> bool:
             base.mkdir()
             for target, source in (("install-offline.sh", ROOT / "packaging/offline/install-offline.sh"),
                                    ("docker-compose.offline.yml", ROOT / "packaging/offline/docker-compose.offline.yml"),
-                                   ("offline-smoke.py", ROOT / "scripts/offline-smoke.py")):
+                                   ("offline-smoke.py", ROOT / "scripts/offline-smoke.py"),
+                                   ("scripts/db-init/01-extensions.sql", ROOT / "scripts/db-init/01-extensions.sql")):
+                (base / target).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, base / target)
             shutil.copyfile(ROOT / "packaging/offline/.env.example", base / ".env.example")
             (base / "images.tar").write_bytes(b"selfcheck image archive")
@@ -314,7 +450,7 @@ def check_offline_installer(tmp: Path) -> bool:
             if include_env:
                 (base / ".env").write_text("\n".join(lines) + "\n", encoding="utf-8")
             filenames = ("images.tar", "docker-compose.offline.yml", ".env.example", "install-offline.sh",
-                         "offline-smoke.py", "image-tags.txt")
+                         "offline-smoke.py", "image-tags.txt", "scripts/db-init/01-extensions.sql")
             sums = [f"{hashlib.sha256((base / name).read_bytes()).hexdigest()}  {name}" for name in filenames]
             (base / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")
             return base
@@ -372,6 +508,29 @@ def check_offline_installer(tmp: Path) -> bool:
         ok &= report("SHA256 不匹配时不加载镜像", result.returncode == 2
                      and "SHA256" in result.stderr and "load" not in docker_log.read_text(encoding="utf-8"),
                      f"exit={result.returncode}")
+        no_initdb_sum = fixture("installer-no-initdb-sum", include_env=False)
+        sum_lines = (no_initdb_sum / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+        (no_initdb_sum / "SHA256SUMS").write_text(
+            "\n".join(line for line in sum_lines if "scripts/db-init/01-extensions.sql" not in line) + "\n",
+            encoding="utf-8")
+        docker_log.write_text("", encoding="utf-8")
+        result = run(["bash", "install-offline.sh", "--verify"], cwd=no_initdb_sum, env=env_base)
+        no_initdb_sum_calls = docker_log.read_text(encoding="utf-8")
+        ok &= report("SHA256SUMS 未覆盖 initdb SQL 时 --verify 失败且不做 Docker 写操作",
+                     result.returncode == 2 and "SHA256SUMS" in result.stderr
+                     and "load" not in no_initdb_sum_calls and "up -d" not in no_initdb_sum_calls,
+                     f"exit={result.returncode}; stderr={result.stderr.strip()}; "
+                     f"calls={no_initdb_sum_calls!r}")
+        no_initdb_file = fixture("installer-no-initdb-file", include_env=False)
+        (no_initdb_file / "scripts/db-init/01-extensions.sql").unlink()
+        docker_log.write_text("", encoding="utf-8")
+        result = run(["bash", "install-offline.sh", "--verify"], cwd=no_initdb_file, env=env_base)
+        no_initdb_file_calls = docker_log.read_text(encoding="utf-8")
+        ok &= report("initdb SQL 文件缺失时 --verify 失败且不做 Docker 写操作",
+                     result.returncode == 2 and "SHA256" in result.stderr
+                     and "load" not in no_initdb_file_calls and "up -d" not in no_initdb_file_calls,
+                     f"exit={result.returncode}; stderr={result.stderr.strip()}; "
+                     f"calls={no_initdb_file_calls!r}")
         short_jwt = fixture("installer-short-jwt")
         jwt_text = (short_jwt / ".env").read_text(encoding="utf-8")
         jwt_text = jwt_text.replace("JWT_SECRET=" + base64.b64encode(b"J" * 32).decode(),
@@ -538,15 +697,43 @@ def check_offline_smoke_tls(tmp: Path) -> bool:
                        cwd=tmp, env=clean_env(tmp))
         ok &= report("包内 certs/fullchain.pem 作为默认 CA", packaged.returncode == 0,
                      f"exit={packaged.returncode}")
+        custom_dir_env = tmp / "tls-custom-certdir.env"
+        custom_dir_env.write_text(
+            f"ENABLE_TLS=1\nPUBLIC_HOST=\nFRONTEND_PORT={port}\nFRONTEND_TLS_PORT={port}\n"
+            f"FRONTEND_BIND_ADDR=127.0.0.1\nFRONTEND_CERT_DIR=tls-certs\n",
+            encoding="utf-8")
+        custom_dir_run = run([sys.executable, str(smoke), "--env-file", str(custom_dir_env),
+                              "--frontend-only", "--quiet"], cwd=tmp, env=clean_env(tmp))
         spec = importlib.util.spec_from_file_location("offline_smoke_module", smoke)
         module = importlib.util.module_from_spec(spec)
         assert spec.loader is not None
         spec.loader.exec_module(module)
+        auto_tls_base = module.frontend_base({"PUBLIC_HOST": "example.internal", "FRONTEND_TLS_PORT": "8443"})
+        explicit_off_base = module.frontend_base(
+            {"PUBLIC_HOST": "example.internal", "ENABLE_TLS": "0", "FRONTEND_PORT": "8080"})
+        ok &= report("ENABLE_TLS 缺省随 PUBLIC_HOST 启用、显式 0 保持 HTTP，FRONTEND_CERT_DIR 作为 CA",
+                     custom_dir_run.returncode == 0
+                     and auto_tls_base == "https://example.internal:8443"
+                     and explicit_off_base == "http://127.0.0.1:8080",
+                     f"custom_cert_dir_exit={custom_dir_run.returncode}; auto={auto_tls_base}; off={explicit_off_base}")
         bind_base = module.frontend_base({"FRONTEND_BIND_ADDR": "192.168.10.7", "FRONTEND_PORT": "8080"})
         wildcard = module.frontend_base({"FRONTEND_BIND_ADDR": "0.0.0.0", "FRONTEND_PORT": "8080"})
         ok &= report("FRONTEND_BIND_ADDR 非回环优先、通配地址回退 127.0.0.1",
                      bind_base == "http://192.168.10.7:8080" and wildcard == "http://127.0.0.1:8080",
                      f"bind={bind_base}; wildcard={wildcard}")
+        module._CURRENT_ENV_FILE[0] = env_file
+        pub_https = module.frontend_base({"PUBLIC_HOST": "app.example.com", "FRONTEND_TLS_PORT": "8443"})
+        explicit_http = module.frontend_base({"PUBLIC_HOST": "127.0.0.1", "ENABLE_TLS": "0",
+                                              "FRONTEND_PORT": "18080"})
+        ok &= report("offline smoke 按 ENABLE_TLS/PUBLIC_HOST 语义选择 https/http",
+                     pub_https == "https://app.example.com:8443" and explicit_http == "http://127.0.0.1:18080",
+                     f"pub_https={pub_https}; explicit_http={explicit_http}")
+        custom_dir = tmp / "custom-cert-dir"
+        custom_dir.mkdir()
+        shutil.copyfile(cert, custom_dir / "fullchain.pem")
+        ctx_custom = module.ssl_context({"FRONTEND_CERT_DIR": str(custom_dir)})
+        ok &= report("offline smoke 识别 FRONTEND_CERT_DIR 作为 CA 目录",
+                     ctx_custom.cert_store_stats().get("x509_ca", 0) >= 1)
     finally:
         server.shutdown()
     return bool(ok)

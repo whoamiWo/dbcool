@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import socket
 import ssl
 import sys
 import urllib.error
@@ -51,13 +52,31 @@ def setting(name: str, values: dict[str, str], default: str) -> str:
 LOOPBACK_OR_WILDCARD = {"", "127.0.0.1", "localhost", "::1", "0.0.0.0", "::"}
 
 
+def env_path() -> Path:
+    return _CURRENT_ENV_FILE[0]
+
+
+_CURRENT_ENV_FILE: list[Path] = [Path(".env")]
+
+
+def tls_enabled(values: dict[str, str]) -> bool:
+    flag = setting("ENABLE_TLS", values, "").strip()
+    if flag:
+        return flag == "1"
+    return bool(setting("PUBLIC_HOST", values, "").strip())
+
+
 def frontend_base(values: dict[str, str]) -> str:
     base = setting("SMOKE_BASE_URL", values, "").strip()
     if not base:
         host = setting("PUBLIC_HOST", values, "").strip()
-        if host:
+        if tls_enabled(values):
+            bind = setting("FRONTEND_BIND_ADDR", values, "").strip()
+            if re.search(r"[\s/]", bind) or "://" in bind:
+                raise ValueError("FRONTEND_BIND_ADDR 无效")
+            target = host or ("127.0.0.1" if bind.casefold() in LOOPBACK_OR_WILDCARD else bind)
             port = setting("FRONTEND_TLS_PORT", values, "443").strip()
-            base = f"https://{host}"
+            base = f"https://{target}"
             if port and port != "443":
                 base += f":{port}"
         else:
@@ -78,6 +97,14 @@ def frontend_base(values: dict[str, str]) -> str:
 def ssl_context(values: dict[str, str]) -> ssl.SSLContext:
     bundle = setting("SMOKE_CA_BUNDLE", values, "").strip()
     if not bundle:
+        cert_dir = setting("FRONTEND_CERT_DIR", values, "").strip()
+        if cert_dir:
+            candidate = Path(cert_dir) / "fullchain.pem"
+            if not candidate.is_absolute():
+                candidate = env_path().resolve().parent / candidate
+            if candidate.is_file():
+                bundle = str(candidate)
+    if not bundle:
         packaged = Path(__file__).resolve().parent / "certs" / "fullchain.pem"
         if packaged.is_file():
             bundle = str(packaged)
@@ -95,16 +122,25 @@ def ssl_context(values: dict[str, str]) -> ssl.SSLContext:
 
 def probe(url: str, label: str, quiet: bool, context: ssl.SSLContext) -> bool:
     request = urllib.request.Request(url, method="GET")
+    failure_detail = ""
     try:
         with urllib.request.urlopen(request, timeout=5, context=context) as response:
             status = response.status
     except urllib.error.HTTPError as exc:
         status = exc.code
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         status = 0
+        reason = getattr(exc, "reason", None) or exc
+        text = str(reason)
+        if isinstance(reason, socket.gaierror) or "Name or service not known" in text or "Temporary failure in name resolution" in text:
+            failure_detail = f"（目标主机名无法解析：{urllib.parse.urlsplit(url).hostname}；内网域名请先写入宿主机 DNS 或 /etc/hosts，或改用 SMOKE_BASE_URL 指向本机可达地址）"
+        elif isinstance(reason, ssl.SSLCertVerificationError) or "CERTIFICATE_VERIFY_FAILED" in text:
+            failure_detail = f"（TLS 证书校验失败：{text}；请检查 SMOKE_CA_BUNDLE 根 CA 与服务端 fullchain.pem 证书链/域名 SAN）"
+        else:
+            failure_detail = f"（{text[:160]}）"
     ok = status == 200
     if not quiet or not ok:
-        result = f"HTTP {status}" if status else "连接失败或超时"
+        result = f"HTTP {status}" if status else f"连接失败或超时{failure_detail}"
         print(f"{'OK' if ok else 'FAIL'} {label}: {result}", file=sys.stderr if not ok else sys.stdout)
     return ok
 
@@ -116,6 +152,7 @@ def main() -> int:
     parser.add_argument("--quiet", action="store_true", help="仅在探测失败时输出")
     args = parser.parse_args()
     try:
+        _CURRENT_ENV_FILE[0] = args.env_file
         values = read_env(args.env_file)
         base = frontend_base(values)
         context = ssl_context(values)
