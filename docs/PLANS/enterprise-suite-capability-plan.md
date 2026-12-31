@@ -152,7 +152,7 @@
   改为：按 `approverType` 解析 —— `USER`（指定人）/ `MANAGER`（发起人 `users.manager_id`）/ `ROLE`（角色成员展开）；
   **无法解析时抛业务异常，节点 FAILED、实例 FAILED，不创建任务**；`manager_id` 缺失时在**提交前**就拦住并给出明确提示
 - 抄送：进入 `APPROVED|REJECTED` 时写 `approval_cc` 并触发通知（依赖 T4）
-- 钉钉联动（N2-0 修正）：`DingTalkExternalApprovalService` 在短事务外调用新版 OA，显式租户 token/外部 userid/控件映射；V83 持久化精确绑定、外推状态与事件幂等；`approval.dingtalk.push.enabled=false` 默认关，真实平台未验收。
+- 钉钉联动（N2-0 修正）：`DingTalkExternalApprovalService` 在短事务外调用新版 OA，显式租户 token/外部 userid/控件映射；V83 持久化精确绑定、外推状态与事件幂等；`app.dingtalk.push.enabled=false` 默认关，真实平台未验收。
 - **模板向导**：`POST /api/approvals/templates/from-preset` 生成三段式流程（发起 → 审批（可多级）→ 结束）+
   校验"任一审批节点必须有可解析的审批人规则"
 
@@ -343,7 +343,7 @@
 
 ### 未完成项（不得视为已完成）
 
-1. **钉钉审批去程联调**：代码路径存在但默认关闭（`approval.dingtalk.push.enabled=false`），未对真实钉钉应用验证。
+1. **钉钉审批去程联调**：代码路径存在但默认关闭（`app.dingtalk.push.enabled=false`），未对真实钉钉应用验证。
 2. **行级 ACL（ROW/CUSTOM policy）明确不下推**：SELF/DEPT 数据范围已下推 SQL；ROW 表达式策略与 CUSTOM 范围保留内存过滤（P2-7 定稿：**不支持 SQL 下推**，CUSTOM 写入拒绝 + 存量告警 + fail-closed）。行级策略下推需引入表达式 DSL 编译器，属独立工程。
 3. ~~**飞书部门树同步**~~：Round 3 已完成代码与 mock 测试；真实租户验证需外部凭证（见验收清单）。
 4. **OIDC 首次登录端到端 200**：OIDC 建号路径已用真实 DB 覆盖（`UserProvisioningRealDbTest`），但"真实 IdP 首次登录 200"需要外部 IdP，未在本机执行。

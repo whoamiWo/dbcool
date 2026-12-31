@@ -83,7 +83,7 @@ docker compose up -d --no-build
 | 方式 | 适用 | 入口 |
 |---|---|---|
 | **Docker Compose**（推荐） | 单机 / 小团队 | 按上方步骤设置 `APP_VERSION`，执行 `docker compose pull && docker compose up -d --no-build` |
-| **离线包**（内网/断网） | 无外网生产环境 | `APP_VERSION=<已发布镜像tag> bash scripts/package-offline.sh` → `packaging/offline/install-offline.sh`（`2.1.5-3` 已在 WSL 阻断外网后完成安装与 14/14 核心冒烟；其他干净 VM 仍待实测） |
+| **离线包**（内网/断网） | 无外网生产环境 | `APP_VERSION=<已发布镜像tag> bash scripts/package-offline.sh` → 解包、准备 `.env` 后运行 `offline/install-offline.sh`（`2.1.6-usability7` 已在 `--network none` 零预置镜像全新 Docker 守护进程内通过 HTTP/HTTPS 首次安装与健康 smoke；特定裸机 OS/ARM64 现场仍建议按平台抽验） |
 | **K8s 裸 yaml** | 已有集群 | `kubectl apply -f k8s/` |
 | **Helm** | 参数化集群部署 | `helm install dbcool charts/dbcool`（beta，未实测） |
 | **升级** | 版本迭代 | `bash scripts/upgrade.sh --from <旧> --to <新>`（自动备份+回滚） |
@@ -110,10 +110,12 @@ docker compose -f docker-compose.yml -f docker-compose.dev-build.yml \
 | 前后端契约 | ✅ 460 后端端点 × 137 前端调用 → **0 漂移**（含反向自检） |
 | 备份/PITR 演练 | ✅ 30/30（2026-11-11 release 模式实测通过） |
 | 冒烟 / 租户隔离 | ✅ 14/14 · 24/24 |
-| 断网离线安装 | ✅ `2.1.5-3` WSL 实测；健康检查及核心冒烟 14/14（[证据](docs/evidence/offline-install-blocked-network-2.1.5-3.log)），其他 VM 未实测 |
+| 离线包 / 隔离部署 | ✅ `2.1.6-usability7` 离线包在 `--network none` 零预置镜像全新 DinD 内首次安装（HTTP 与自签 HTTPS）、空卷扩展初始化与同机 3 实例隔离并存通过（2026-12-31，见 [验收报告 4.4 节](docs/ACCEPTANCE_REPORT_DBCOOL.md)）；`2.1.5-3` 历史首次失败记录保留于[归档日志](docs/evidence/offline-install-blocked-network-2.1.5-3.log)（早期“14/14”误判已撤回） |
 | v2.1.6 部署验收 | ✅ 已发布镜像干净部署 14/14、租户隔离 24/24、备份恢复 30/30；`2.1.5-3 → 2.1.6` 升级与失败回滚实测（[证据](docs/evidence/2026-12-11/v216-clean-deploy-acceptance.md)） |
 | 上线终验 | ✅ 8/8 |
 | Playwright E2E | 260 用例 / 13 files（`--list` 实测；最近批次未复跑，以 CI 为准） |
+
+> 注：上表为绑定 `target/gate-numbers.json` 的 2026-11-13 快照门禁数字；P0 安全修复后的最新一轮本地全量门禁（Java 2921 tests、Python 115 passed / 0 skipped、前端 121 files / 985 passed、契约 468×145 零漂移）与离线断网实测见 [`docs/ACCEPTANCE_REPORT_DBCOOL.md`](docs/ACCEPTANCE_REPORT_DBCOOL.md) 4.1、4.4 节。
 
 > **2.1.6 JWT 轮换默认禁用**：`JWT_ROTATION_ENABLED=false`，`POST /api/admin/jwt-keys/rotate`
 > 返回 409；现有共享 `JWT_SECRET`（`kid=k-0`）在 Java/Python 两侧继续可用。持久化/共享

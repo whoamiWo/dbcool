@@ -16,21 +16,26 @@
 
 | 门禁 | 结果 | 证据 |
 |---|---|---|
-| 部署/离线自检 | 全部通过 | `docs/evidence/offline-selfcheck-2.1.5-3.log` |
-- Java：`mvn -o verify`，2856 tests / 0 failures / 0 errors；JaCoCo 红线通过。
-- 前端：`npm run test:run`，121 files / 978 passed / 0 failed；`npm run tsc` 通过。
-- Python：`PYTHONPATH=src python3 -m pytest tests/ -q`，88 passed / 1 skipped；Ruff 全部通过。
-| 版本 / API 契约 | 版本一致；460 × 137，0 漂移 | 本轮执行通过 |
-| 最终包断网安装 | 安装与健康检查通过 | `docs/evidence/offline-install-blocked-network-2.1.5-3.log` |
-| 断网核心冒烟 | 14/14 | 同上 |
+| 部署/离线自检（历史记录） | 当时记录的本地包验证通过；不代表隔离离线部署通过 | `docs/evidence/offline-selfcheck-2.1.5-3.log` |
 
-断网验证通过 iptables 拒绝当前用户的出站流量，同时保留 loopback；访问 `ghcr.io` 已确认失败。
-最终包 SHA256：`f8dabbffdd38dfa32677f640292f56d27d578c10cd40a83a0a5ab781464f734a`。
+历史记录中的其他本地门禁（Java、前端、Python、版本/API 契约）不在本轮离线修复中重跑，不据此刷新通过结论。
+
+| 最终包断网安装（首次尝试） | **失败**：frontend `/api/health` 与 `/api/health/ready` 持续失败 | `docs/evidence/offline-install-blocked-network-2.1.5-3.log` |
+| 断网核心冒烟 | **未通过，不是 14/14**；保留真实失败日志，不作为通过证据 | 同上 |
+
+首次尝试虽通过 iptables 拒绝了当前用户的出站流量，且访问 `ghcr.io` 失败，但这只能证明网络阻断生效，不能证明部署成功。统一结论：**本地包验证通过，隔离离线部署未验证**。
+该日志对应的历史包 SHA256 为 `f8dabbffdd38dfa32677f640292f56d27d578c10cd40a83a0a5ab781464f734a`，不代表修复后的新包。
 
 ## 边界
 
-- 这是 WSL 单环境实测，不替代干净 Ubuntu VM、Rocky、麒麟或 ARM64 验收。
+- 首次失败尝试发生在 WSL；该失败日志不替代干净 Ubuntu VM、Rocky、麒麟或 ARM64 验收。
 - 旧自签私钥仍存在于 Git 历史，必须按已泄露处理；曾使用该证书的环境需替换。此次仅停止继续分发，未重写远程历史。
-- 临时测试实例、卷、凭证和网络拦截规则已清理。
+- 首次失败记录所述的临时测试实例、卷、凭证和网络拦截规则已清理；本轮未执行真实隔离部署。
 
 commit & push：待用户授权。
+
+---
+
+## 后续更新（2026-12-31）：新离线包隔离断网端到端验收已通过
+
+上文保留的是 `2.1.5-3` 首次尝试失败的历史记录，不作改写。针对镜像 tag `2.1.6-usability7` 重新打包的正式离线包（含 `01-extensions.sql`、离线 TLS 自动判定与 smoke CA 校验修复），已于 2026-12-31 在 `--network none`、初始镜像数为 0 的全新 Docker-in-Docker 守护进程内完成首次离线安装验收：HTTP 与自签 HTTPS 模式均安装成功并通过健康检查，空卷 `uuid-ossp`/`vector` 扩展与 85 条 Flyway 迁移全部就位，同机最多 3 实例（24 容器）网络/数据卷隔离并存通过。完整证据与边界说明见 `docs/ACCEPTANCE_REPORT_DBCOOL.md` 第 4.4 节。

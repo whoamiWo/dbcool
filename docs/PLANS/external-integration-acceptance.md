@@ -13,7 +13,7 @@
 - ADMIN 经 `/api/admin/integration-credentials/dingtalk` 配置 `app-key/app-secret/token/encoding-aes-key/corp-id`；**不得**使用全局凭证跨租户。
 - 目标模板已配置 `external_process_code/external_config`，含 corpId、表单映射、approvers 或 `OA_TEMPLATE + deptId`；申请人有启用的 `DINGTALK/external_id`。
 - 已执行 V83/V84（V84 将回调幂等键扩展为 corpId+eventId），配置公网 HTTPS `POST /api/dingtalk/approval-callback?msg_signature={msg_signature}&timeStamp={timeStamp}&nonce={nonce}`，body `{"encrypt":...}`；先通过 `check_url` 加密 ACK。
-- 开关 `approval.dingtalk.push.enabled=true`（默认关闭，真实验收前不得开启）。
+- 开关 `app.dingtalk.push.enabled=true`（默认关闭，真实验收前不得开启）。
 - 官方创建接口 `POST /v1.0/workflow/processInstances` 的响应字段为 `instanceId`；事件按 `processCode/processInstanceId` 精确绑定。
 
 | # | 步骤 | 预期 | 证据 | 状态 |
@@ -23,7 +23,7 @@
 | A3 | 钉钉侧「通过」 | 回调推进本地流程，任务状态变化一次 | 回调时间戳 + `workflow_task.status` 前后值 | 未验证 |
 | A4 | **同一回调重放 2 次** | 只推进一次，不重复流转 | 两次请求时间戳 + 任务状态仍为已完成 | 未验证 |
 | A5 | 钉钉侧「驳回」 | 本地流程进入驳回态 | 任务状态 + 审批意见 | 未验证 |
-| A6 | 关闭 `approval.dingtalk.push.enabled` 后提交外推模板 | 返回 409，不创建卡死实例，不外发；普通本地模板不受影响 | HTTP 状态 + 无外部请求 + 本地普通审批结果 | 未验证 |
+| A6 | 关闭 `app.dingtalk.push.enabled` 后提交外推模板 | 返回 409，不创建卡死实例，不外发；普通本地模板不受影响 | HTTP 状态 + 无外部请求 + 本地普通审批结果 | 未验证 |
 | A7 | 两个租户同时验收 | token/回调均使用正确租户；corpId 与 binding 匹配 | 租户、实例、binding 映射（无 secret） | 未验证 |
 | A8 | 错签名/错 corpId/无绑定/冲突结果/重复重放 | 不推进、不写非法状态；失败不返回成功 ACK | HTTP 状态 + event 状态机记录 | 未验证 |
 | A9 | 外部 HTTP 失败与 `UNKNOWN_BINDING` | 单据保留；补绑定不重复创建 OA | pushStatus/error/实例 ID 与管理员重试结果 | 未验证 |
