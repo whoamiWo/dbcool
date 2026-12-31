@@ -333,4 +333,53 @@ class ApprovalServiceTest {
         verify(notifier).notifyIfFailed(any(WorkflowInstanceEntity.class), eq(workflowId),
                 eq(applicant), eq("wf"), eq(TENANT));
     }
+
+    @Test
+    void submit_otherUsersBusinessRecord_rejectedBeforeAnyWrite() {
+        ApprovalTemplateEntity bound = template("USER");
+        bound.setBindCollection("leave_requests");
+        WorkflowEntity workflow = workflowWithApproval("USER");
+        workflow.setNodesJson("[{\"id\":\"a1\",\"type\":\"APPROVAL\",\"config\":{\"assignee\":\""
+                + UUID.randomUUID() + "\"}}]");
+        when(templateRepository.findByIdAndTenantId(templateId, TENANT)).thenReturn(Optional.of(bound));
+        when(workflowRepository.findByIdAndTenantId(workflowId, TENANT)).thenReturn(Optional.of(workflow));
+        when(userRepository.findByIdAndTenantId(applicant, TENANT)).thenReturn(Optional.of(user(applicant, null)));
+        var collections = mock(com.nocobase.meta.CollectionService.class);
+        String otherRecord = UUID.randomUUID().toString();
+        when(collections.getRecord("leave_requests", otherRecord, TENANT))
+                .thenReturn(Map.of("id", otherRecord, "created_by", UUID.randomUUID().toString()));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "collectionService", collections);
+
+        assertThatThrownBy(() -> service.submit(TENANT, applicant, templateId,
+                Map.of("bizRecordId", otherRecord), null))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.FORBIDDEN));
+        verify(collections, never()).updateRecord(any(), any(), any(), any(), any());
+        verify(requestRepository, never()).save(any());
+        verify(instanceRepository, never()).save(any());
+    }
+
+    @Test
+    void submit_ownBusinessRecord_bindsWithoutCreatingDuplicate() {
+        ApprovalTemplateEntity bound = template("USER");
+        bound.setBindCollection("leave_requests");
+        WorkflowEntity workflow = workflowWithApproval("USER");
+        workflow.setNodesJson("[{\"id\":\"a1\",\"type\":\"APPROVAL\",\"config\":{\"assignee\":\""
+                + UUID.randomUUID() + "\"}}]");
+        when(templateRepository.findByIdAndTenantId(templateId, TENANT)).thenReturn(Optional.of(bound));
+        when(workflowRepository.findByIdAndTenantId(workflowId, TENANT)).thenReturn(Optional.of(workflow));
+        when(userRepository.findByIdAndTenantId(applicant, TENANT)).thenReturn(Optional.of(user(applicant, null)));
+        var collections = mock(com.nocobase.meta.CollectionService.class);
+        String recordId = UUID.randomUUID().toString();
+        when(collections.getRecord("leave_requests", recordId, TENANT))
+                .thenReturn(Map.of("id", recordId, "created_by", applicant.toString()));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "collectionService", collections);
+
+        service.submit(TENANT, applicant, templateId, Map.of("bizRecordId", recordId), null);
+
+        verify(collections).updateRecord(eq("leave_requests"), eq(recordId), eq(Map.of("status", "审批中")),
+                eq(TENANT), eq(applicant));
+        verify(collections, never()).insertRecord(any(), any(), any(), any());
+    }
 }
