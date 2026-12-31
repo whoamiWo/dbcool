@@ -1,12 +1,20 @@
-"""JWT 校验 — 与 Java 后端共享密钥."""
+"""JWT 与数据库会话安全校验 — 与 Java 后端共享密钥和用户状态."""
 
-from typing import Annotated
+import logging
+import math
+import os
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Protocol
 
-from fastapi import Header, HTTPException, status
+import asyncpg
+from fastapi import Depends, Header, HTTPException, status
 from jose import JWTError, jwt
 from pydantic import BaseModel
 
 from nocobase_py.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 
 class AuthUser(BaseModel):
@@ -19,6 +27,79 @@ class AuthUser(BaseModel):
     @property
     def is_authenticated(self) -> bool:
         return bool(self.user_id)
+
+
+@dataclass(frozen=True)
+class UserSessionSecurity:
+    """数据库中决定当前会话是否仍有效的用户状态."""
+
+    user_id: str
+    tenant_id: str
+    enabled: bool
+    status: str
+    must_change_password: bool
+    password_changed_at: datetime | None
+
+
+class SessionSecurityUnavailableError(RuntimeError):
+    """用户安全状态无法从权威存储读取；调用方必须 fail-closed."""
+
+
+class SessionSecurityProvider(Protocol):
+    """可替换的会话安全状态边界，生产实现读取 PostgreSQL."""
+
+    async def get_user_session(self, user_id: str) -> UserSessionSecurity | None:
+        """返回用户当前安全状态；用户不存在时返回 None."""
+        ...
+
+
+class PostgresSessionSecurityProvider:
+    """直接读取与 Java 同源的 users 表，不维护用户状态副本或缓存."""
+
+    async def get_user_session(self, user_id: str) -> UserSessionSecurity | None:
+        try:
+            conn = await asyncpg.connect(
+                host=os.environ.get("POSTGRES_HOST", "localhost"),
+                port=int(os.environ.get("POSTGRES_PORT", "5432")),
+                database=os.environ.get("POSTGRES_DB", "nocobase"),
+                user=os.environ.get("POSTGRES_USER", "nocobase"),
+                password=os.environ.get("POSTGRES_PASSWORD", ""),
+                timeout=3,
+            )
+            try:
+                row = await conn.fetchrow(
+                    """
+                    SELECT id, tenant_id, enabled, status,
+                           must_change_password, password_changed_at
+                    FROM users
+                    WHERE id = $1::uuid
+                    """,
+                    user_id,
+                )
+            finally:
+                await conn.close()
+        except Exception as exc:
+            # 保留 cause 供服务端诊断，但认证响应只返回通用 401，不泄露 DB 细节。
+            raise SessionSecurityUnavailableError("PostgreSQL session lookup failed") from exc
+
+        if row is None:
+            return None
+        return UserSessionSecurity(
+            user_id=str(row["id"]),
+            tenant_id=row["tenant_id"] if isinstance(row["tenant_id"], str) else "",
+            enabled=row["enabled"] is True,
+            status=row["status"] if isinstance(row["status"], str) else "",
+            must_change_password=row["must_change_password"] is True,
+            password_changed_at=row["password_changed_at"],
+        )
+
+
+_postgres_session_security_provider = PostgresSessionSecurityProvider()
+
+
+def get_session_security_provider() -> SessionSecurityProvider:
+    """FastAPI 可覆盖的生产会话安全 provider；默认始终访问 PostgreSQL."""
+    return _postgres_session_security_provider
 
 
 def _decode_token(token: str) -> dict | None:
@@ -38,67 +119,143 @@ def _decode_token(token: str) -> dict | None:
         return None
 
 
+def _authorization_error(detail: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=detail,
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def _invalid_session_error() -> HTTPException:
+    return _authorization_error("token 无效、已过期或会话已失效")
+
+
+def _identity_from_payload(payload: dict) -> tuple[AuthUser, datetime] | None:
+    """提取认证所需声明；缺少合法 sub/tid/iat 时不访问数据库."""
+    user_id = payload.get("sub")
+    username = payload.get("username", "")
+    tenant_id = payload.get("tid")
+    issued_at_value = payload.get("iat")
+    if (
+        not isinstance(user_id, str)
+        or not user_id
+        or not isinstance(username, str)
+        or not isinstance(tenant_id, str)
+        or not tenant_id
+        or isinstance(issued_at_value, bool)
+    ):
+        return None
+    try:
+        issued_at_seconds = float(issued_at_value)
+        if not math.isfinite(issued_at_seconds):
+            return None
+        issued_at = datetime.fromtimestamp(issued_at_seconds, tz=UTC)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+    return (
+        AuthUser(user_id=user_id, username=username, tenant_id=tenant_id),
+        issued_at,
+    )
+
+
+def _session_is_current(
+    user: AuthUser,
+    issued_at: datetime,
+    session: UserSessionSecurity | None,
+) -> bool:
+    if session is None:
+        return False
+    if session.user_id != user.user_id or session.tenant_id != user.tenant_id:
+        return False
+    if session.enabled is not True or session.status.upper() in {"RESIGNED", "DISABLED"}:
+        return False
+    changed_at = session.password_changed_at
+    if changed_at is not None:
+        if changed_at.tzinfo is None or changed_at.utcoffset() is None:
+            return False
+        # 与 Java PasswordSecurityService 一致：只有时间差达到 1 秒才拒绝；
+        # 改密发生在签发后同一秒内，或早于 iat 不足 1 秒，均属于精度差。
+        if changed_at - issued_at >= timedelta(seconds=1):
+            return False
+    return True
+
+
+@dataclass(frozen=True)
+class _Authentication:
+    user: AuthUser
+    payload: dict
+
+
+async def _authenticate(
+    authorization: str | None,
+    session_provider: SessionSecurityProvider,
+) -> _Authentication:
+    """一次验签、一次数据库查询，供普通/管理员依赖复用同一认证结果."""
+    if authorization is None or not authorization.startswith("Bearer "):
+        raise _authorization_error("缺少或非法的 Authorization 头")
+
+    payload = _decode_token(authorization[7:])
+    if payload is None:
+        raise _invalid_session_error()
+    identity = _identity_from_payload(payload)
+    if identity is None:
+        raise _invalid_session_error()
+    user, issued_at = identity
+
+    try:
+        session = await session_provider.get_user_session(user.user_id)
+    except SessionSecurityUnavailableError:
+        # 不向客户端返回连接串、SQL、驱动异常等细节，也绝不降级为仅验签。
+        logger.warning("[auth] 用户会话安全状态查询失败，拒绝认证 user_id=%s", user.user_id)
+        raise _invalid_session_error() from None
+    except Exception:
+        # 可替换 provider 同样遵守 fail-closed；仅记日志，不把内部异常变成 500/旁路。
+        logger.exception("[auth] 用户会话安全 provider 异常，拒绝认证 user_id=%s", user.user_id)
+        raise _invalid_session_error() from None
+    if not _session_is_current(user, issued_at, session):
+        raise _invalid_session_error()
+    if session.must_change_password:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": 4031,
+                "error": "MUST_CHANGE_PASSWORD",
+                "message": "首次登录或密码已重置，请先修改密码后再使用系统",
+            },
+        )
+    return _Authentication(user=user, payload=payload)
+
+
 async def get_current_user(
     authorization: Annotated[str | None, Header()] = None,
+    session_provider: SessionSecurityProvider = Depends(get_session_security_provider),
 ) -> AuthUser:
-    """FastAPI 依赖:从 Authorization 头解析当前用户.
-
-    Usage:
-        @app.get("/api/foo")
-        async def foo(user: AuthUser = Depends(get_current_user)):
-            ...
-    """
-    if authorization is None or not authorization.startswith("Bearer "):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="缺少或非法的 Authorization 头",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    token = authorization[7:]
-    payload = _decode_token(token)
-    if payload is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="token 无效或已过期",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    return AuthUser(
-        user_id=payload["sub"],
-        username=payload.get("username", ""),
-        tenant_id=payload.get("tid", ""),
-    )
+    """FastAPI 依赖：验签后读取数据库当前状态，拒绝已失效的用户会话."""
+    authentication = await _authenticate(authorization, session_provider)
+    return authentication.user
 
 
 async def get_optional_user(
     authorization: Annotated[str | None, Header()] = None,
+    session_provider: SessionSecurityProvider = Depends(get_session_security_provider),
 ) -> AuthUser | None:
-    """可选认证:有 token 解析,没有返回 None."""
-    if authorization is None or not authorization.startswith("Bearer "):
+    """可选认证：无 token、token 过期或会话安全状态无效（含 DB 故障）均返回 None."""
+    try:
+        authentication = await _authenticate(authorization, session_provider)
+    except HTTPException:
         return None
-    payload = _decode_token(authorization[7:])
-    if payload is None:
-        return None
-    return AuthUser(
-        user_id=payload["sub"],
-        username=payload.get("username", ""),
-        tenant_id=payload.get("tid", ""),
-    )
+    return authentication.user
 
 
 async def get_service_or_user(
     authorization: Annotated[str | None, Header()] = None,
+    session_provider: SessionSecurityProvider = Depends(get_session_security_provider),
 ) -> AuthUser:
-    """服务间调用 或 用户 JWT 认证(二者取其一)。
+    """服务间调用 或 用户 JWT 认证（二者取其一）。
 
-    用于 Java → Python 的内部端点(如 `/api/ai/embedding`):
-
-    1. 若配置了 `internal_service_token` 且请求携带的 token 与其一致,
-       视为可信的服务间调用(不消耗用户配额);
-    2. 否则按普通用户 JWT 校验,未携带或无效 → 401。
-
-    这样既恢复了对外的认证保护,又允许 Java 侧以服务身份调用。
+    仅配置了 `internal_service_token` 且完全匹配的既有内部服务调用可省略用户
+    数据库校验；其余请求全部走普通用户的完整会话安全认证，不提供额外旁路。
     """
     settings = get_settings()
     token = (
@@ -114,8 +271,7 @@ async def get_service_or_user(
     ):
         return AuthUser(user_id="internal-service", username="internal", tenant_id="")
 
-    # 回退:按用户 JWT 校验(无效会抛 401)
-    return await get_current_user(authorization)
+    return await get_current_user(authorization, session_provider)
 
 
 def _is_admin_payload(payload: dict) -> bool:
@@ -139,19 +295,13 @@ def _is_admin_payload(payload: dict) -> bool:
 
 async def get_current_admin_user(
     authorization: Annotated[str | None, Header()] = None,
+    session_provider: SessionSecurityProvider = Depends(get_session_security_provider),
 ) -> AuthUser:
-    """FastAPI 依赖:要求当前用户为管理员（JWT role/roles 含 admin）.
-
-    Usage:
-        @app.post("/api/admin/backup")
-        async def create(user: AuthUser = Depends(get_current_admin_user)):
-            ...
-    """
-    user = await get_current_user(authorization)
-    payload = _decode_token(authorization[7:]) if authorization else None
-    if payload is None or not _is_admin_payload(payload):
+    """FastAPI 依赖：复用同一次会话安全认证结果，并要求 JWT 含 admin 角色."""
+    authentication = await _authenticate(authorization, session_provider)
+    if not _is_admin_payload(authentication.payload):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="需要管理员权限",
         )
-    return user
+    return authentication.user

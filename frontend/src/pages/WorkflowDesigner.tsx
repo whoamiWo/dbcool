@@ -74,7 +74,7 @@ function FlowNode({ data, selected }: { data: WorkflowNodeData; selected: boolea
   return (
     <div style={{
       padding: 10, minWidth: 160, position: 'relative',
-      background: 'var(--color-text-primary)',
+      background: 'var(--color-surface)',
       border: `2px solid ${selected ? 'var(--color-bg-primary)' : meta.color}`,
       borderRadius: 8,
       boxShadow: '0 2px 6px var(--color-bg-primary)',
@@ -384,7 +384,7 @@ export function WorkflowDesignerPage() {
   return (
     <div style={{ display: 'flex', height: 'calc(100vh - 100px)', gap: 12 }}>
       {/* 左:节点面板 + 元数据 */}
-      <aside style={{ width: 200, background: 'var(--color-text-primary)', padding: 12, borderRadius: 8, boxShadow: '0 1px 3px var(--color-bg-primary)', overflowY: 'auto' }}>
+      <aside style={{ width: 200, background: 'var(--color-surface)', padding: 12, borderRadius: 8, boxShadow: '0 1px 3px var(--color-bg-primary)', overflowY: 'auto' }}>
         <button onClick={() => navigate('/designer/workflows')}
                 style={{ background: 'none', border: 'none', color: 'var(--color-text-disabled)', cursor: 'pointer', marginBottom: 8 }}>
           {t('workflowDesigner.backToList')}
@@ -433,13 +433,13 @@ export function WorkflowDesignerPage() {
         })}
         <button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}
                 style={{ marginTop: 12, width: '100%', padding: 8, background: saveMutation.isPending ? 'var(--color-text-muted)' : 'var(--color-success)',
-                         color: 'var(--color-text-primary)', border: 'none', borderRadius: 4, cursor: 'pointer' }}>
+                         color: saveMutation.isPending ? '#ffffff' : '#ffffff', border: 'none', borderRadius: 4, cursor: 'pointer' }}>
           {saveMutation.isPending ? t('workflowDesigner.saving') : t('workflowDesigner.save')}
         </button>
         {/* US-406: 测试运行 */}
         <button onClick={() => { setSimulateResult(null); setShowSimulate(true); }}
                 style={{ marginTop: 8, width: '100%', padding: 8,
-                         background: 'var(--color-info)', color: 'var(--color-text-primary)', border: 'none',
+                         background: 'var(--color-info)', color: '#ffffff', border: 'none',
                          borderRadius: 4, cursor: 'pointer' }}>
           {t('workflowDesigner.testRun')}
         </button>
@@ -450,7 +450,7 @@ export function WorkflowDesignerPage() {
         ref={reactFlowWrapper}
         role="presentation"
         aria-label={t('workflowDesigner.canvasAria')}
-        style={{ flex: 1, background: 'var(--color-text-primary)', borderRadius: 8 }}
+        style={{ flex: 1, background: 'var(--color-surface)', borderRadius: 8 }}
         onDrop={onDrop}
         onDragOver={onDragOver}
       >
@@ -471,7 +471,7 @@ export function WorkflowDesignerPage() {
       {/* 右:配置面板 + 版本侧栏 */}
       {showVersions ? (
         /* US-410: 版本侧栏 */
-        <aside style={{ width: 280, background: 'var(--color-text-primary)', padding: 12, borderRadius: 8, boxShadow: '0 1px 3px var(--color-bg-primary)', overflowY: 'auto' }}>
+        <aside style={{ width: 280, background: 'var(--color-surface)', padding: 12, borderRadius: 8, boxShadow: '0 1px 3px var(--color-bg-primary)', overflowY: 'auto' }}>
           <button onClick={() => setShowVersions(false)}
                   style={{ background: 'none', border: 'none', color: 'var(--color-text-disabled)', cursor: 'pointer', marginBottom: 8 }}>
             ← {t('workflowDesigner.backToList')}
@@ -502,7 +502,7 @@ export function WorkflowDesignerPage() {
                   {v.version < (versionData.current_version ?? 0) && (
                     <button onClick={() => setRollbackTarget(v.version)}
                             style={{ marginTop: 4, padding: '4px 8px', background: 'var(--color-error)',
-                                     color: 'var(--color-text-primary)', border: 'none', borderRadius: 4, fontSize: 11, cursor: 'pointer' }}>
+                                     color: '#ffffff', border: 'none', borderRadius: 4, fontSize: 11, cursor: 'pointer' }}>
                       {t('workflowDesigner.rollback')}
                     </button>
                   )}
@@ -520,7 +520,7 @@ export function WorkflowDesignerPage() {
                   disabled={rollbackMutation.isPending || rollbackTarget === null}
                   style={{ marginTop: 12, width: '100%', padding: 8,
                            background: rollbackMutation.isPending ? 'var(--color-text-muted)' : 'var(--color-error)',
-                           color: 'var(--color-text-primary)', border: 'none', borderRadius: 4, cursor: 'pointer' }}>
+                           color: rollbackMutation.isPending ? '#ffffff' : '#ffffff', border: 'none', borderRadius: 4, cursor: 'pointer' }}>
             {rollbackMutation.isPending ? t('workflowDesigner.running') : t('workflowDesigner.confirmRollback')}
           </button>
           <button onClick={() => setShowVersions(false)}
@@ -530,7 +530,7 @@ export function WorkflowDesignerPage() {
           </button>
         </aside>
       ) : (
-        <aside style={{ width: 280, background: 'var(--color-text-primary)', padding: 12, borderRadius: 8, boxShadow: '0 1px 3px var(--color-bg-primary)', overflowY: 'auto' }}>
+        <aside style={{ width: 280, background: 'var(--color-surface)', padding: 12, borderRadius: 8, boxShadow: '0 1px 3px var(--color-bg-primary)', overflowY: 'auto' }}>
           <h3 style={{ marginTop: 0 }}>{t('workflowDesigner.nodeConfig')}</h3>
 
           {/* US-410: 发布版本 + 版本历史按钮（仅编辑态） */}
@@ -540,7 +540,7 @@ export function WorkflowDesignerPage() {
                       disabled={publishMutation.isPending}
                       style={{ width: '100%', padding: 8,
                                background: publishMutation.isPending ? 'var(--color-text-muted)' : 'var(--color-info)',
-                               color: 'var(--color-text-primary)', border: 'none', borderRadius: 4, cursor: 'pointer' }}>
+                               color: publishMutation.isPending ? '#ffffff' : '#ffffff', border: 'none', borderRadius: 4, cursor: 'pointer' }}>
                 {publishMutation.isPending ? t('workflowDesigner.publishing') : t('workflowDesigner.publishVersion')}
               </button>
               <button onClick={() => setShowVersions(true)}
@@ -568,7 +568,7 @@ export function WorkflowDesignerPage() {
         <div role="dialog"
              style={{ position: 'fixed', inset: 0, background: 'var(--glass-bg-strong)',
                       display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 100 }}>
-          <div style={{ background: 'var(--color-text-primary)', borderRadius: 8, padding: 24, width: 480,
+          <div style={{ background: 'var(--color-surface)', borderRadius: 8, padding: 24, width: 480,
                         boxShadow: '0 10px 25px var(--color-bg-primary)' }}>
             <h3 style={{ marginTop: 0 }}>{t('workflowDesigner.testRunTitle')}</h3>
             <p style={{ color: 'var(--color-text-disabled)', fontSize: 13 }}>
@@ -603,13 +603,13 @@ export function WorkflowDesignerPage() {
             )}
             <div style={{ marginTop: 16, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <button onClick={() => setShowSimulate(false)}
-                      style={{ padding: '6px 14px', background: 'var(--color-border-light)', color: 'var(--color-bg-secondary)',
+                      style={{ padding: '6px 14px', background: 'var(--color-border-light)', color: 'var(--color-text-secondary)',
                                border: 'none', borderRadius: 4, cursor: 'pointer' }}>
                 {t('workflowDesigner.close')}
               </button>
               <button onClick={() => simulateMutation.mutate()}
                       disabled={simulateMutation.isPending || saveMutation.isPending}
-                      style={{ padding: '6px 14px', background: 'var(--color-info)', color: 'var(--color-text-primary)',
+                      style={{ padding: '6px 14px', background: 'var(--color-info)', color: '#ffffff',
                                border: 'none', borderRadius: 4,
                                cursor: simulateMutation.isPending ? 'not-allowed' : 'pointer' }}>
                 {simulateMutation.isPending ? t('workflowDesigner.running') : t('workflowDesigner.run')}
@@ -717,7 +717,7 @@ function defaultConfig(kind: NodeKind): Record<string, string> {
   return {};
 }
 
-const lbl = { display: 'block', fontSize: 12, color: 'var(--color-bg-elevated)', marginTop: 6 };
+const lbl = { display: 'block', fontSize: 12, color: 'var(--color-text-muted)', marginTop: 6 };
 const inp = { padding: 4, width: '100%', border: '1px solid var(--color-border-medium)', borderRadius: 4, fontSize: 13 };
 
 interface WorkflowMeta {

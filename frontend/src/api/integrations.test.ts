@@ -40,20 +40,6 @@ describe('dingtalkApi', () => {
     expect(apiClient.post).toHaveBeenCalledWith('/dingtalk/logout');
   });
 
-  it('getApprovalStatus / createApproval', async () => {
-    await dingtalkApi.getApprovalStatus('inst1');
-    expect(apiClient.get).toHaveBeenCalledWith('/dingtalk/approval-status', {
-      params: { instanceId: 'inst1' },
-    });
-
-    await dingtalkApi.createApproval({ processCode: 'pc', title: 'T', formValues: {} });
-    expect(apiClient.post).toHaveBeenCalledWith('/dingtalk/approval', {
-      processCode: 'pc',
-      title: 'T',
-      formValues: {},
-    });
-  });
-
   it('sendAiCard 投递钉钉 AI 卡片（B4 前端调用入口）', async () => {
     await dingtalkApi.sendAiCard({
       title: '审批提醒',

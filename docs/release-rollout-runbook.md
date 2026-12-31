@@ -51,7 +51,7 @@ docker compose logs backend-python 2>&1 | grep -E "FAILED|alert" | tail -10
 ```
 
 `deploy.sh rollback` 行为（PHASE110 强化后）：
-1. 读取 `.last-deployed-tag` 得到回滚目标 tag
+1. 读取 `.prev-deployed-tag` 得到回滚目标 tag
 2. 校验 tag 非空、记录当前 → 目标 tag 对比
 3. 用目标 tag 重新拉起
 4. **带重试健康检查**（最多 6 次 × 10s，避免首次仍在启动时误判）
@@ -107,7 +107,7 @@ docker compose logs backend-python 2>&1 | grep -E "FAILED|alert" | tail -10
 | 文件 | 作用 |
 |---|---|
 | `deploy.sh` | `prod`（阻断默认口令/主密钥、记录 tag）/ `rollback`（带重试健康检查） |
-| `.last-deployed-tag` | 记录上次部署 tag |
+| `.last-deployed-tag` / `.prev-deployed-tag` | 分别记录当前部署 tag / 上一版回滚目标 tag；rollback 读取后者 |
 | `scripts/launch-final-verify.py` | 上线前全量门禁编排 |
 | `.github/workflows/release.yml` | tag 发布 / `workflow_dispatch` 补发；双架构 digest + manifest 校验 |
 | `scripts/release-preflight-verify.py` | 发布前置静态校验（required 的 `🛡️ Regression Scripts` 内执行） |

@@ -31,6 +31,7 @@ PG_DB = os.environ.get("PGDATABASE", "nocobase")
 PG_HOST = os.environ.get("PGHOST", "localhost")
 PG_PORT = os.environ.get("PGPORT", "5432")
 PG_PASSWORD = os.environ.get("PGPASSWORD", "test_password")
+ADMIN_PASSWORD = os.environ.get("CI_ADMIN_PASSWORD") or "admin123"
 
 
 def log(msg):
@@ -125,7 +126,7 @@ def wait_server(t=30):
 def seed_tenant_b():
     """Seed tenant B with admin user using admin's password hash + ACL policies."""
     _, admin_hash, _ = db_sql("SELECT password_hash FROM users WHERE username='admin' LIMIT 1")
-    if not admin_hash.startswith("$2b$"):
+    if not admin_hash.startswith(("$2a$", "$2b$", "$2y$")):
         log(f"FATAL: Could not get valid admin hash: {admin_hash[:20]}")
         sys.exit(1)
 
@@ -237,7 +238,7 @@ def main():
         pass
 
     # Admin login (tenant A)
-    admin_token, admin_roles, admin_tid = login("admin", "admin123")
+    admin_token, admin_roles, admin_tid = login("admin", ADMIN_PASSWORD)
     if not admin_token:
         log("FATAL: admin login failed")
         sys.exit(1)
@@ -249,8 +250,8 @@ def main():
     _, role_uuid_b = seed_tenant_b()
     atexit.register(cleanup_tenant_b)
 
-    # Tenant B login
-    b_token, b_roles, b_tid = login(TENANT_B_USER, "admin123")
+    # Tenant B login（复制 admin 当前密码哈希，故密码同 ADMIN_PASSWORD；must_change_password 默认 FALSE）
+    b_token, b_roles, b_tid = login(TENANT_B_USER, ADMIN_PASSWORD)
     if not b_token:
         log("FATAL: tenantb_admin login failed (rate limit?)")
         sys.exit(1)
@@ -338,7 +339,7 @@ def main():
     # Create a test user in tenant A for role tests
     _, b = raw_post("/api/admin/users", {
         "username": f"testuser_a_{user_suffix}",
-        "password": "password123",
+        "password": "TenantTest2026xyz",
         "displayName": "Test User A"
     }, admin_token)
     user_id_a = b.get("data", {}).get("id")

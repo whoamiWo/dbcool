@@ -25,6 +25,9 @@ public class UserAdminService {
     /** A-5：禁用/删除时立即失效会话（含 refresh token） */
     private final UserStatusService userStatusService;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.beans.factory.ObjectProvider<RefreshTokenService> refreshTokenProvider;
+
     public UserAdminService(
             UserRepository userRepository,
             UserRoleRepository userRoleRepository,
@@ -59,17 +62,26 @@ public class UserAdminService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "用户名已存在");
         }
         UserEntity u = new UserEntity();
+        PasswordPolicy.validate(password, username);
         u.setId(UUID.randomUUID());
         u.setUsername(username);
         u.setPasswordHash(passwordEncoder.encode(password));
         u.setPasswordSet(true);
+        u.setMustChangePassword(true);
+        u.setPasswordChangedAt(Instant.now());
         // Week 41 复核:改用 TenantContext,不再硬编码。
         // [PHASE78 R1] 显式传 tenantId,与 update/resetPassword/delete 对齐(不依赖 ThreadLocal)
         u.setTenantId(tenantId != null ? tenantId : TenantContext.currentTenantId());
         u.setDisplayName(displayName != null ? displayName : username);
         u.setEnabled(true);
         u.setCreatedAt(Instant.now());
-        return userRepository.save(u);
+        UserEntity saved = userRepository.save(u);
+        // 新建员工默认授予普通成员角色 user（确保开箱即可访问业务表）
+        try {
+            String tid = saved.getTenantId();
+            roleRepository.findByNameAndTenantId("user", tid).ifPresent(r -> assignRole(saved.getId(), r.getId(), tid));
+        } catch (Exception ignored) { /* 若角色不存在不阻断建号 */ }
+        return saved;
     }
 
     @Transactional
@@ -140,9 +152,19 @@ public class UserAdminService {
     @Transactional
     public void resetPassword(UUID id, String newPassword, String tenantId) {
         UserEntity u = get(id, tenantId);
+        PasswordPolicy.validate(newPassword, u.getUsername());
         u.setPasswordHash(passwordEncoder.encode(newPassword));
         u.setPasswordSet(true);
+        u.setMustChangePassword(true);
+        u.setPasswordChangedAt(Instant.now());
+        u.setFailedLoginAttempts(0);
+        u.setLockedUntil(null);
         userRepository.save(u);
+        userStatusService.invalidate(id);
+        if (refreshTokenProvider != null) {
+            RefreshTokenService rts = refreshTokenProvider.getIfAvailable();
+            if (rts != null) rts.revokeAll(id);
+        }
     }
 
     @Transactional

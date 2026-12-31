@@ -158,7 +158,8 @@ app:
       # 打开前必须确保 Java/Python 使用同一 keyring 存储，否则仅用于本地实验。
       enabled: ${JWT_ROTATION_ENABLED:false}
   cors:
-    allowed-origins: http://localhost:5173,http://localhost:3000
+    # 生产/内网部署通过 APP_CORS_ALLOWED_ORIGINS 注入实际访问来源（含协议与端口）
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
 
   # PHASE10: OIDC 通用 SSO（企业身份源：Keycloak / Azure AD / Okta / AD FS）
   # 采用授权码流程：认证成功后重定向一次性 code，前端交换本地 JWT。
@@ -172,8 +173,13 @@ app:
     client-id: ${OIDC_CLIENT_ID:}
     client-secret: ${OIDC_CLIENT_SECRET:}
     scope: ${OIDC_SCOPE:openid,profile,email}
-    # 登录成功后重定向前端的地址（自动拼接一次性 ?code=<code>）
-    success-redirect: ${OIDC_SUCCESS_REDIRECT:http://localhost:5173/oidc/callback}
+    # 登录成功后重定向前端的地址（自动拼接一次性 ?code=<code>）；
+    # 默认同源相对路径 /oidc/callback，适配任意域名/端口/HTTPS 反代部署。
+    success-redirect: ${OIDC_SUCCESS_REDIRECT:/oidc/callback}
+    # 授权入口路径（前端跳转地址）
+    login-path: ${OIDC_LOGIN_PATH:/oauth2/authorization/nocobase-oidc}
+    # 可选固定回调 URI（不配置则按当前请求 scheme/host/port 推导 {baseUrl}/login/oauth2/code/{registrationId}）
+    redirect-uri: ${OIDC_REDIRECT_URI:}
 
 # Actuator(健康检查 + 可观测性)—— PHASE 55 P0
 management:
@@ -301,8 +307,9 @@ logging:
 ratelimit:
   enabled: true
   login:
-    limit: 5
-    window-seconds: 300
+    # 企业办公网共用 NAT 出口 IP，默认 60 次/5 分钟/IP，单账号暴力破解由 5 次锁定 15 分钟兜底
+    limit: ${RATELIMIT_LOGIN_LIMIT:60}
+    window-seconds: ${RATELIMIT_LOGIN_WINDOW:300}
   im:
     limit: 30
     window-seconds: 60

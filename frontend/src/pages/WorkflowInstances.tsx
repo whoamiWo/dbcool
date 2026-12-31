@@ -96,7 +96,7 @@ function InstancesInner() {
               {workflows?.map((w) => <option key={w.id} value={w.id}>{w.title || w.name}</option>)}
             </select>
           </div>
-          <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-text-primary)' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-surface)' }}>
             <thead>
               <tr style={{ background: 'var(--color-bg-secondary)' }}>
                 <th style={th}>{t('workflowInstances.colWorkflow')}</th><th style={th}>{t('workflowInstances.colStatus')}</th>
@@ -182,7 +182,7 @@ function InstanceDetail({ id }: { id: string }) {
       <div style={{ marginBottom: 12 }}>
         <Link to="/designer/instances">{t('workflowInstances.backToList')}</Link>
       </div>
-      <div style={{ background: 'var(--color-text-primary)', padding: 12, borderRadius: 8, marginBottom: 12 }}>
+      <div style={{ background: 'var(--color-surface)', padding: 12, borderRadius: 8, marginBottom: 12 }}>
         <h3 style={{ marginTop: 0 }}>{t('workflowInstances.instancePrefix')} {data.id.slice(0, 8)}...</h3>
         <div>{t('workflowInstances.colStatus')}: <span style={{ padding: '2px 8px', background: statusColor[data.status], color: 'var(--color-text-primary)', borderRadius: 4 }}>
           {data.status}
@@ -201,11 +201,11 @@ function InstanceDetail({ id }: { id: string }) {
       </div>
 
       {data.tasks && data.tasks.length > 0 && (
-        <div style={{ background: 'var(--color-text-primary)', padding: 12, borderRadius: 8, marginBottom: 12 }}>
+        <div style={{ background: 'var(--color-surface)', padding: 12, borderRadius: 8, marginBottom: 12 }}>
           <h4>{t('workflowInstances.approvalTasks')}({data.tasks.length})</h4>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead>
-              <tr style={{ background: 'var(--color-text-primary)', color: 'var(--color-bg-elevated)' }}>
+              <tr style={{ background: 'var(--color-surface)', color: 'var(--color-text-muted)' }}>
                 <th style={{ ...th, fontSize: 12 }}>{t('workflowInstances.colNode')}</th>
                 <th style={{ ...th, fontSize: 12 }}>{t('workflowInstances.colType')}</th>
                 <th style={{ ...th, fontSize: 12 }}>{t('workflowInstances.colStatus')}</th>
@@ -242,14 +242,14 @@ function InstanceDetail({ id }: { id: string }) {
         </div>
       )}
 
-      <div style={{ background: 'var(--color-text-primary)', borderRadius: 8, height: 400 }}>
+      <div style={{ background: 'var(--color-surface)', borderRadius: 8, height: 400 }}>
         <ReactFlow nodes={rfNodes} edges={rfEdges} nodeTypes={nodeTypes} fitView>
           <Background />
           <Controls />
         </ReactFlow>
       </div>
 
-      <div style={{ marginTop: 12, fontSize: 13, color: 'var(--color-bg-elevated)' }}>
+      <div style={{ marginTop: 12, fontSize: 13, color: 'var(--color-text-muted)' }}>
         {t('workflowInstances.legend')}: <span style={{ color: 'var(--color-success)' }}>■ {t('workflowInstances.legendCompleted')}</span>{' '}
         <span style={{ color: 'var(--color-warning)' }}>■ {t('workflowInstances.legendCurrent')}</span>{' '}
         <span style={{ color: 'var(--color-text-muted)' }}>■ {t('workflowInstances.legendPending')}</span>
@@ -268,7 +268,7 @@ function FlowNode({ data }: { data: { kind: string; config: Record<string, strin
   };
   return (
     <div style={{
-      padding: 10, minWidth: 140, background: 'var(--color-text-primary)', position: 'relative',
+      padding: 10, minWidth: 140, background: 'var(--color-surface)', position: 'relative',
       border: `2px solid ${data.borderColor}`,
       borderRadius: 8, boxShadow: data.isCurrent ? '0 0 12px var(--color-warning)' : '0 2px 6px rgba(0,0,0,0.1)',
     }}>
@@ -280,5 +280,5 @@ function FlowNode({ data }: { data: { kind: string; config: Record<string, strin
 }
 const nodeTypes = { flowNode: FlowNode };
 
-const th = { padding: 8, textAlign: 'left', fontSize: 13, color: 'var(--color-bg-elevated)' } as const;
+const th = { padding: 8, textAlign: 'left', fontSize: 13, color: 'var(--color-text-muted)' } as const;
 const td = { padding: 8, fontSize: 13 } as const;

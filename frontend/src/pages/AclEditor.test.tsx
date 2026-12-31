@@ -43,7 +43,7 @@ describe('AclEditorPage', () => {
 
     renderView('r1');
     await waitFor(() => {
-      expect(screen.getByText(/Admin/i)).toBeInTheDocument();
+      expect(screen.getByText('🔐 权限配置 — 角色 Admin')).toBeInTheDocument();
     });
   });
 
@@ -54,9 +54,9 @@ describe('AclEditorPage', () => {
     (apiClient.post as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'p1' });
 
     renderView('r1');
-    await waitFor(() => expect(screen.getByText(/Admin/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('🔐 权限配置 — 角色 Admin')).toBeInTheDocument());
     
-    // 切换类型为 FIELD（默认已是）
+    fireEvent.change(screen.getByLabelText('策略类型'), { target: { value: 'FIELD' } });
     const addBtn = screen.getByRole('button', { name: /添加/i });
     fireEvent.click(addBtn);
     
@@ -68,33 +68,43 @@ describe('AclEditorPage', () => {
     });
   });
 
-  it('创建 ROW 类型策略调用 POST 并传入 filters', async () => {
-    (apiClient.get as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce([{ id: 'r1', name: 'Admin' }])
-      .mockResolvedValueOnce([]);
+  it('支持从集合列表选择业务表并配置数据范围 (SELF)', async () => {
+    (apiClient.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+      if (url === '/admin/roles') return Promise.resolve([{ id: 'r1', name: 'Admin' }]);
+      if (url.startsWith('/admin/acl')) return Promise.resolve([]);
+      return Promise.resolve([{ name: 'customer' }, { name: 'expense', title: '报销单' }]);
+    });
     (apiClient.post as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'p1' });
 
     renderView('r1');
-    await waitFor(() => expect(screen.getByText(/Admin/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('expense — 报销单')).toBeInTheDocument());
 
-    // 选择 ROW 类型（第二个 combobox 是类型选择器）
-    const selects = screen.getAllByRole('combobox') as HTMLSelectElement[];
-    fireEvent.change(selects[1], { target: { value: 'ROW' } });
-    
-    // 填写 filter
-    const filterInputs = screen.getAllByRole('textbox');
-    if (filterInputs[0]) fireEvent.change(filterInputs[0], { target: { value: 'dept' } });
-    if (filterInputs[1]) fireEvent.change(filterInputs[1], { target: { value: 'sales' } });
-    
-    const addBtn = screen.getByRole('button', { name: /添加/i });
-    fireEvent.click(addBtn);
-    
+    fireEvent.change(screen.getByLabelText('授权对象'), { target: { value: 'expense' } });
+    fireEvent.change(screen.getByLabelText('数据范围'), { target: { value: 'SELF' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /添加/i }));
+
     await waitFor(() => {
       expect(apiClient.post).toHaveBeenCalledWith('/admin/acl', expect.objectContaining({
-        type: 'ROW',
-        config: expect.stringContaining('filters'),
+        roleId: 'r1',
+        type: 'ACTION',
+        subject: 'expense',
+        action: 'READ',
+        data_scope_type: 'SELF',
       }));
     });
+  });
+
+  it('解析后端 envelope {code, data} 形式的策略与角色列表', async () => {
+    (apiClient.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+      if (url === '/admin/roles') return Promise.resolve({ code: 0, data: [{ id: 'r1', name: '普通员工角色' }] });
+      if (url.startsWith('/admin/acl')) return Promise.resolve({ code: 0, data: [{ id: 'p1', type: 'ACTION', subject: 'expense_ledger', action: 'READ', config_json: '{}', data_scope_type: 'SELF' }] });
+      return Promise.resolve({ code: 0, data: [{ name: 'expense_ledger' }] });
+    });
+
+    renderView('r1');
+    await waitFor(() => expect(screen.getByText(/普通员工角色/)).toBeInTheDocument());
+    expect(screen.getByText('SELF')).toBeInTheDocument();
   });
 
   it('删除策略调用 DELETE', async () => {
@@ -106,7 +116,7 @@ describe('AclEditorPage', () => {
     (apiClient.delete as ReturnType<typeof vi.fn>).mockResolvedValue({});
 
     renderView('r1');
-    await waitFor(() => expect(screen.getByText(/Admin/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('🔐 权限配置 — 角色 Admin')).toBeInTheDocument());
     
     fireEvent.click(screen.getByRole('button', { name: /删/i }));
     
@@ -124,7 +134,7 @@ describe('AclEditorPage', () => {
     });
 
     renderView('r1');
-    await waitFor(() => expect(screen.getByText(/Admin/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('🔐 权限配置 — 角色 Admin')).toBeInTheDocument());
     
     const addBtn = screen.getByRole('button', { name: /添加/i });
     fireEvent.click(addBtn);

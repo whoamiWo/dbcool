@@ -23,6 +23,7 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [remember, setRemember] = useState(true);
   const [successHint, setSuccessHint] = useState<string | null>(null);
+  const [oidcLoginPath, setOidcLoginPath] = useState<string | null>(null);
   const navigate = useNavigate();
   const setAuth = useAuthStore((s) => s.setAuth);
   const { t } = useTranslation();
@@ -45,6 +46,25 @@ export function LoginPage() {
     const last = localStorage.getItem(REMEMBER_KEY);
     if (last) setValue('username', last);
   }, [setValue]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve(apiClient.get('/auth/oidc/config'))
+      .then((res: any) => {
+        if (cancelled) return;
+        // apiClient 响应拦截器已解出响应信封（{code, message, data}），此处不可再取 res.data
+        const body = res?.code !== undefined ? res : (res?.data ?? res);
+        if (body?.code === 0 && body?.data?.enabled) {
+          setOidcLoginPath(body.data.loginPath || '/oauth2/authorization/nocobase-oidc');
+        }
+      })
+      .catch(() => {
+        // OIDC 未启用或后端未就绪时静默隐藏 SSO 入口，不影响账密登录
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const onSubmit = async (data: LoginForm) => {
     setLoading(true);
@@ -79,6 +99,10 @@ export function LoginPage() {
         respData.refresh_token ?? respData.refreshToken ?? '',
         respData.user ?? respData,
       );
+      if ((respData.user ?? respData)?.must_change_password) {
+        navigate('/change-password', { replace: true });
+        return;
+      }
       setSuccessHint(i18n.t('login.successHint'));
       setTimeout(() => navigate('/home'), 300);
     } catch (e) {
@@ -103,17 +127,21 @@ export function LoginPage() {
         onSubmit={handleSubmit(onSubmit)}
         style={{
           padding: isMobile ? 20 : 32,
-          background: 'var(--color-bg-secondary)',
-          borderRadius: 8,
-          boxShadow: 'var(--shadow-md)',
-          // 移动端：占满宽度（375px 视口下 360px 固定宽会溢出）
-          width: isMobile ? '100%' : 360,
+          background: '#ffffff',
+          borderRadius: 16,
+          boxShadow: '0 16px 48px rgba(15, 23, 42, 0.08)',
+          width: isMobile ? '100%' : 400,
           maxWidth: '100%',
           border: '1px solid var(--color-border-light)',
         }}
       >
-        <h1 style={{ marginTop: 0, color: 'var(--color-text-primary)' }}>{t('app.title')}</h1>
-        <p style={{ color: 'var(--color-text-muted)', marginTop: 0 }}>{t('login.subtitle')}</p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+          <div style={{ width: 42, height: 42, borderRadius: 11, background: 'linear-gradient(135deg, #2563eb, #3b82f6)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700, fontSize: 20 }}>D</div>
+          <div>
+            <h1 style={{ margin: 0, fontSize: 24, color: '#0f172a', fontWeight: 700, letterSpacing: '-0.02em' }}>{t('app.title')}</h1>
+            <p style={{ color: 'var(--color-text-muted)', margin: '4px 0 0', fontSize: 13 }}>{t('login.subtitle')}</p>
+          </div>
+        </div>
 
         {error && (
           <div
@@ -121,9 +149,9 @@ export function LoginPage() {
             style={{
               padding: '8px 12px',
               marginBottom: 12,
-              background: 'rgba(239,68,68,0.2)',
-              color: 'rgba(239,68,68,0.2)',
-              borderRadius: 4,
+              background: '#fef2f2',
+              color: '#dc2626',
+              borderRadius: 6,
               borderLeft: '4px solid var(--color-error)',
               fontSize: 13,
               display: 'flex',
@@ -197,7 +225,7 @@ export function LoginPage() {
             width: '100%',
             padding: 10,
             background: loading ? 'var(--color-text-disabled)' : 'var(--color-primary-500)',
-            color: 'var(--color-text-primary)',
+            color: loading ? '#ffffff' : '#ffffff',
             border: 'none',
             borderRadius: 4,
             cursor: loading ? 'not-allowed' : 'pointer',
@@ -225,6 +253,28 @@ export function LoginPage() {
         >
           {t('login.dingtalk')}
         </button>
+
+        {oidcLoginPath && (
+          <button
+            type="button"
+            data-testid="oidc-sso-button"
+            onClick={() => { window.location.href = oidcLoginPath; }}
+            style={{
+              width: '100%',
+              padding: 10,
+              marginTop: 12,
+              background: 'transparent',
+              color: 'var(--color-primary-600, #2563eb)',
+              border: '1px solid var(--color-primary-300, #93c5fd)',
+              borderRadius: 4,
+              cursor: 'pointer',
+              fontSize: 14,
+              fontWeight: 500,
+            }}
+          >
+            企业统一身份认证 (OIDC / SSO)
+          </button>
+        )}
 
         <p style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 16, textAlign: 'center' }}>
           {t('login.scaffoldHint')}

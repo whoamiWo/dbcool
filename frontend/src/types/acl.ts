@@ -29,6 +29,7 @@ export interface AclPolicy {
   subject: string;
   action: AclAction | null;
   config_json: string;
+  data_scope_type?: 'ALL' | 'SELF' | 'DEPT' | string;
   tenant_id: string;
   created_at: string;
 }

@@ -3,6 +3,8 @@ package com.nocobase.auth;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -351,5 +353,44 @@ class RoleAclControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.message").value("deleted"));
+    }
+
+    @Test
+    void createAcl_withoutConfigAndFieldDefaultAction_succeedsAndAuditsActor() throws Exception {
+        UUID rid = UUID.randomUUID();
+        when(roleRepository.findByIdAndTenantId(rid, "tenant_default"))
+                .thenReturn(Optional.of(role(rid, "user", null)));
+        when(aclRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        // 省略 config 与 action：FIELD 默认 action=READ，不得因 Map.of NPE 报 500
+        String body = """
+                {"roleId":"%s","type":"FIELD","subject":"expense","data_scope_type":"SELF"}
+                """.formatted(rid);
+        mockMvc.perform(post("/api/admin/acl")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.action").value("READ"))
+                .andExpect(jsonPath("$.data.data_scope_type").value("SELF"));
+
+        org.mockito.ArgumentCaptor<Object> userIdCap = org.mockito.ArgumentCaptor.forClass(Object.class);
+        verify(auditService).log(any(), userIdCap.capture(), any(),
+                eq("acl.policy.create"), eq("acl.policy"), any(), any());
+        org.assertj.core.api.Assertions.assertThat(userIdCap.getValue()).isNotNull();
+    }
+
+    @Test
+    void createAcl_actionTypeWithoutAction_returns400() throws Exception {
+        UUID rid = UUID.randomUUID();
+        when(roleRepository.findByIdAndTenantId(rid, "tenant_default"))
+                .thenReturn(Optional.of(role(rid, "user", null)));
+        String body = """
+                {"roleId":"%s","type":"ACTION","subject":"expense"}
+                """.formatted(rid);
+        mockMvc.perform(post("/api/admin/acl")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest());
+        verify(aclRepository, never()).save(any());
     }
 }

@@ -26,7 +26,7 @@ const ACTION_COLOR: Record<string, string> = {
 };
 
 const cardStyle: React.CSSProperties = {
-  background: 'var(--color-text-primary)', padding: 16, borderRadius: 8,
+  background: 'var(--color-surface)', padding: 16, borderRadius: 8,
   boxShadow: '0 1px 3px rgba(0,0,0,0.1)', marginBottom: 16,
 };
 
@@ -118,7 +118,7 @@ export function AuditLogsPage() {
           <button onClick={fetch}
             style={{
               padding: '4px 16px', borderRadius: 4, border: 'none',
-              background: 'var(--color-info)', color: 'var(--color-text-primary)', cursor: 'pointer',
+              background: 'var(--color-info)', color: '#ffffff', cursor: 'pointer',
             }}>{t('auditLogs.refresh')}</button>
         </div>
       </div>

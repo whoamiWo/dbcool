@@ -48,9 +48,17 @@ class NodeHandlerIntegrationTest {
         // 显式声明:未 stub 时解析不出收件人 → 通知节点走跳过分支返回 CONTINUE
         when(workflowRepository.findById(any(UUID.class))).thenReturn(Optional.empty());
 
+        com.nocobase.auth.UserRepository userRepository = mock(com.nocobase.auth.UserRepository.class);
+        when(userRepository.findByIdAndTenantId(any(), any())).thenAnswer(inv -> {
+            com.nocobase.auth.UserEntity user = new com.nocobase.auth.UserEntity();
+            user.setId(inv.getArgument(0));
+            user.setTenantId(inv.getArgument(1));
+            user.setEnabled(true);
+            return Optional.of(user);
+        });
         registry = new WorkflowNodeHandlerRegistry(List.of(
                 new ApprovalNodeHandler(instanceRepository, taskRepository,
-                        mock(com.nocobase.auth.UserRepository.class),
+                        userRepository,
                         mock(com.nocobase.auth.UserRoleRepository.class),
                         mock(com.nocobase.auth.RoleRepository.class)),
                 // Week 41 复核:通知 handler 需注入站内信与多渠道依赖

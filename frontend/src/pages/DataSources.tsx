@@ -176,7 +176,7 @@ export function DataSourcesPage() {
               incrementalKey: '',
             })
           }
-          style={{ background: 'var(--color-info)', color: 'var(--color-text-primary)', border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer' }}
+          style={{ background: 'var(--color-info)', color: '#ffffff', border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer' }}
         >新建数据源</button>
       </div>
 
@@ -201,7 +201,7 @@ export function DataSourcesPage() {
 
       {/* Wave4 待办池 #11：表格横向滚动容器（移动端窄屏不裁剪） */}
       <div className="page-responsive">
-      <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-text-primary)', boxShadow: '0 1px 3px var(--color-bg-primary)' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-surface)', boxShadow: '0 1px 3px var(--color-bg-primary)' }}>
         <thead style={{ background: 'var(--color-bg-tertiary)' }}>
           <tr>
             <th style={th}>名称</th>
@@ -220,7 +220,7 @@ export function DataSourcesPage() {
               <td style={td}>
                 <span style={{
                   background: 'var(--color-info)',
-                  color: 'var(--color-text-primary)', padding: '2px 8px',
+                  color: '#ffffff', padding: '2px 8px',
                   borderRadius: 10, fontSize: 12, fontWeight: 600,
                 }}>{s.vendor.toUpperCase()}</span>
               </td>
@@ -432,6 +432,6 @@ const btnSync: React.CSSProperties = { background: 'var(--color-success)', borde
 const btnEdit: React.CSSProperties = { background: 'var(--color-primary-500)', border: 'none', padding: '4px 10px', borderRadius: 4, cursor: 'pointer', marginRight: 4, fontSize: 12 };
 const btnDelete: React.CSSProperties = { background: 'var(--color-error)', border: 'none', padding: '4px 10px', borderRadius: 4, cursor: 'pointer', fontSize: 12 };
 const btnCancel: React.CSSProperties = { background: 'var(--color-bg-tertiary)', border: '1px solid var(--color-border-medium)', padding: '6px 14px', borderRadius: 4, cursor: 'pointer' };
-const btnSave: React.CSSProperties = { background: 'var(--color-info)', color: 'var(--color-text-primary)', border: 'none', padding: '6px 14px', borderRadius: 4, cursor: 'pointer' };
+const btnSave: React.CSSProperties = { background: 'var(--color-info)', color: '#ffffff', border: 'none', padding: '6px 14px', borderRadius: 4, cursor: 'pointer' };
 const modalOverlay: React.CSSProperties = { position: 'fixed', inset: 0, background: 'var(--color-bg-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 };
-const modalCard: React.CSSProperties = { background: 'var(--color-text-primary)', padding: 24, borderRadius: 8, width: 600, maxHeight: '90vh', overflow: 'auto' };
+const modalCard: React.CSSProperties = { background: 'var(--color-surface)', padding: 24, borderRadius: 8, width: 600, maxHeight: '90vh', overflow: 'auto' };

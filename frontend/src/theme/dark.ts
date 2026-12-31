@@ -43,7 +43,7 @@ export type DarkTokens = typeof dark;
 /** 按钮样式工厂 */
 export const btnStyles = (variant: 'primary' | 'secondary' | 'ghost' = 'primary') => {
   if (variant === 'primary') return { background: 'var(--color-primary-500)', color: '#fff', border: 'none' };
-  if (variant === 'secondary') return { background: 'var(--glass-bg-light)', color: 'var(--color-text-primary)', border: '1px solid var(--color-border-medium)' };
+  if (variant === 'secondary') return { background: 'var(--glass-bg-light)', color: '#ffffff', border: '1px solid var(--color-border-medium)' };
   return { background: 'transparent', color: 'var(--color-text-secondary)', border: 'none' };
 };
 

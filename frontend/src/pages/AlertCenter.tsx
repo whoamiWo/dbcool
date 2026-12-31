@@ -137,7 +137,7 @@ function AlertRow({
       <td style={td}>
         {ev.user_id ?? <span style={{ color: 'var(--color-text-muted)' }}>{t('alertCenter.systemUser')}</span>}
       </td>
-      <td style={{ ...td, fontFamily: 'monospace', fontSize: 12, color: 'var(--color-bg-secondary)' }}>
+      <td style={{ ...td, fontFamily: 'monospace', fontSize: 12, color: 'var(--color-text-secondary)' }}>
         {JSON.stringify(ev.detail)}
       </td>
       <td style={td}>
@@ -410,7 +410,7 @@ export function AlertCenterPage() {
             style={{
               padding: '6px 12px',
               background: 'var(--color-info)',
-              color: 'var(--color-text-primary)',
+              color: '#ffffff',
               border: 'none',
               borderRadius: 4,
               cursor: simulateMutation.isPending ? 'wait' : 'pointer',
@@ -555,7 +555,7 @@ export function AlertCenterPage() {
 
       <div
         style={{
-          background: 'var(--color-text-primary)',
+          background: 'var(--color-surface)',
           border: '1px solid var(--color-border-medium)',
           borderRadius: 8,
           padding: 16,
@@ -655,12 +655,12 @@ export function AlertCenterPage() {
 }
 
 const cardStyle: React.CSSProperties = {
-  background: 'var(--color-text-primary)',
+  background: 'var(--color-surface)',
   border: '1px solid var(--color-border-medium)',
   borderRadius: 8,
   padding: 16,
 };
-const cardTitleStyle: React.CSSProperties = { margin: '0 0 12px', fontSize: 14, color: 'var(--color-bg-secondary)' };
+const cardTitleStyle: React.CSSProperties = { margin: '0 0 12px', fontSize: 14, color: 'var(--color-text-secondary)' };
 const statLineStyle: React.CSSProperties = {
   display: 'flex',
   justifyContent: 'space-between',
@@ -669,7 +669,7 @@ const statLineStyle: React.CSSProperties = {
   fontSize: 13,
   color: 'var(--color-text-muted)',
 };
-const th: React.CSSProperties = { textAlign: 'left', padding: '8px 12px', fontWeight: 600, color: 'var(--color-bg-secondary)' };
+const th: React.CSSProperties = { textAlign: 'left', padding: '8px 12px', fontWeight: 600, color: 'var(--color-text-secondary)' };
 const td: React.CSSProperties = { padding: '8px 12px', verticalAlign: 'top' };
 
 
@@ -716,7 +716,7 @@ function SubscriptionPanel({ currentUser }: { currentUser: string }) {
     <div
       style={{
         marginTop: 16,
-        background: 'var(--color-text-primary)',
+        background: 'var(--color-surface)',
         border: '1px solid var(--color-border-medium)',
         borderRadius: 8,
         padding: 16,
@@ -746,7 +746,7 @@ function SubscriptionPanel({ currentUser }: { currentUser: string }) {
           style={{
             padding: '4px 12px',
             background: 'var(--color-info)',
-            color: 'var(--color-text-primary)',
+            color: '#ffffff',
             border: 'none',
             borderRadius: 4,
             cursor: subscribeMutation.isPending ? 'wait' : 'pointer',

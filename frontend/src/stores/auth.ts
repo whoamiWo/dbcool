@@ -12,6 +12,8 @@ interface AuthState {
   accessToken: string | null;
   refreshToken: string | null;
   user: User | null;
+  mustChangePassword: boolean;
+  setMustChangePassword: (v: boolean) => void;
   setAuth: (accessToken: string, refreshToken: string, user: User) => void;
   clear: () => void;
   /** US-504: 切换应用(租户) */
@@ -30,17 +32,20 @@ export const useAuthStore = create<AuthState>()(
       accessToken: null,
       refreshToken: null,
       user: null,
+      mustChangePassword: false,
+      setMustChangePassword: (v) => set({ mustChangePassword: v }),
       setAuth: (accessToken, refreshToken, user) => {
+        const mcp = Boolean((user as User & { must_change_password?: boolean }).must_change_password);
         localStorage.setItem('nocobase_access_token', accessToken);
         if (refreshToken) {
           localStorage.setItem('nocobase_refresh_token', refreshToken);
         }
-        set({ accessToken, refreshToken, user });
+        set({ accessToken, refreshToken, user, mustChangePassword: mcp });
       },
       clear: () => {
         localStorage.removeItem('nocobase_access_token');
         localStorage.removeItem('nocobase_refresh_token');
-        set({ accessToken: null, refreshToken: null, user: null });
+        set({ accessToken: null, refreshToken: null, user: null, mustChangePassword: false });
       },
       /** US-504: 切换应用(租户) —— 仅更新 user.tenant_id, persist 中间件自动同步 localStorage */
       switchTenant: (tenantId) => {

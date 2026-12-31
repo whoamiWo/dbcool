@@ -378,7 +378,7 @@ export function HuddlePanel({ roomId, onLeave, peers }: HuddlePanelProps) {
             aria-label={isMuted ? t('im.unmute') : t('im.mute')}
             sx={{
               bgcolor: isMuted ? 'var(--color-error)' : 'var(--color-bg-tertiary)',
-              color: 'var(--color-text-primary)',
+              color: '#ffffff',
               '&:hover': { bgcolor: isMuted ? 'var(--color-error)' : 'rgba(255,255,255,0.1)' },
             }}
           >
@@ -391,7 +391,7 @@ export function HuddlePanel({ roomId, onLeave, peers }: HuddlePanelProps) {
             aria-label={isVideoOff ? t('im.enableVideo') : t('im.disableVideo')}
             sx={{
               bgcolor: isVideoOff ? 'var(--color-bg-tertiary)' : 'var(--color-primary-500)',
-              color: 'var(--color-text-primary)',
+              color: '#ffffff',
               '&:hover': { bgcolor: isVideoOff ? 'rgba(255,255,255,0.1)' : 'var(--color-primary-600)' },
             }}
           >
@@ -402,7 +402,7 @@ export function HuddlePanel({ roomId, onLeave, peers }: HuddlePanelProps) {
           <IconButton
             onClick={onLeave}
             aria-label={t('im.hangup')}
-            sx={{ bgcolor: 'var(--color-error)', color: 'var(--color-text-primary)', '&:hover': { bgcolor: 'var(--color-error)' } }}
+            sx={{ bgcolor: 'var(--color-error)', color: '#ffffff', '&:hover': { bgcolor: 'var(--color-error)' } }}
           >
             <HangupIcon />
           </IconButton>

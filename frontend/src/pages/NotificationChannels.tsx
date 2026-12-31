@@ -120,7 +120,7 @@ export function NotificationChannelsPage() {
     const entries = Object.entries(c.config || {});
     if (entries.length === 0) return <span style={{ color: 'var(--color-text-muted)' }}>{t('notificationChannels.noConfig')}</span>;
     return entries.slice(0, 3).map(([k, v]) => (
-      <div key={k} style={{ fontSize: 12, color: 'var(--color-bg-secondary)' }}>
+      <div key={k} style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
         <code style={{ color: 'var(--color-text-muted)' }}>{k}</code> = <code>{String(v).slice(0, 40)}{String(v).length > 40 ? '…' : ''}</code>
       </div>
     ));
@@ -139,7 +139,7 @@ export function NotificationChannelsPage() {
             enabled: true,
             description: '',
           })}
-          style={{ background: 'var(--color-info)', color: 'var(--color-text-primary)', border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer' }}
+          style={{ background: 'var(--color-info)', color: '#ffffff', border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer' }}
         >{t('notificationChannels.newChannel')}</button>
       </div>
 
@@ -164,7 +164,7 @@ export function NotificationChannelsPage() {
         )}
       </div>
 
-      <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-text-primary)', boxShadow: '0 1px 3px var(--color-bg-primary)' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-surface)', boxShadow: '0 1px 3px var(--color-bg-primary)' }}>
         <thead style={{ background: 'var(--color-bg-tertiary)' }}>
           <tr>
             <th style={th}>{t('notificationChannels.colType')}</th>
@@ -194,7 +194,7 @@ export function NotificationChannelsPage() {
                   onClick={() => toggle(c)}
                   style={{
                     background: c.enabled ? 'var(--color-success)' : 'var(--color-text-muted)',
-                    color: 'var(--color-text-primary)', border: 'none', borderRadius: 12,
+                    color: c.enabled ? '#ffffff' : '#ffffff', border: 'none', borderRadius: 12,
                     padding: '2px 10px', cursor: 'pointer', fontSize: 12,
                   }}
                 >{c.enabled ? t('notificationChannels.enabled') : t('notificationChannels.disabled')}</button>
@@ -351,6 +351,6 @@ const btnTest: React.CSSProperties = { background: 'var(--color-info)', border: 
 const btnEdit: React.CSSProperties = { background: 'var(--color-primary-500)', border: 'none', padding: '4px 10px', borderRadius: 4, cursor: 'pointer', marginRight: 4 };
 const btnDelete: React.CSSProperties = { background: 'var(--color-error)', border: 'none', padding: '4px 10px', borderRadius: 4, cursor: 'pointer' };
 const btnCancel: React.CSSProperties = { background: 'var(--color-bg-tertiary)', border: '1px solid var(--color-border-medium)', padding: '6px 14px', borderRadius: 4, cursor: 'pointer' };
-const btnSave: React.CSSProperties = { background: 'var(--color-info)', color: 'var(--color-text-primary)', border: 'none', padding: '6px 14px', borderRadius: 4, cursor: 'pointer' };
+const btnSave: React.CSSProperties = { background: 'var(--color-info)', color: '#ffffff', border: 'none', padding: '6px 14px', borderRadius: 4, cursor: 'pointer' };
 const modalOverlay: React.CSSProperties = { position: 'fixed', inset: 0, background: 'var(--color-bg-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 };
-const modalCard: React.CSSProperties = { background: 'var(--color-text-primary)', padding: 24, borderRadius: 8, width: 600, maxHeight: '90vh', overflow: 'auto' };
+const modalCard: React.CSSProperties = { background: 'var(--color-surface)', padding: 24, borderRadius: 8, width: 600, maxHeight: '90vh', overflow: 'auto' };

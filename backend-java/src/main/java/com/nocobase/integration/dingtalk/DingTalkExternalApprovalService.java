@@ -56,7 +56,7 @@ public class DingTalkExternalApprovalService {
             DingTalkApprovalService approvalService, DingTalkExternalConfig configParser,
             com.nocobase.approval.ApprovalSearchProjection approvalProjection,
             ObjectMapper mapper, PlatformTransactionManager transactionManager,
-            @Value("${approval.dingtalk.push.enabled:false}") boolean pushEnabled) {
+            @Value("${app.dingtalk.push.enabled:false}") boolean pushEnabled) {
         this.templateRepository = templateRepository;
         this.requestRepository = requestRepository;
         this.ccRepository = ccRepository;

@@ -6,7 +6,7 @@ test.describe('Login 流程 E2E', () => {
     await mockLoginSuccess(page);
     await page.goto('/login');
 
-    await expect(page.locator('h1')).toContainText('NocoBase');
+    await expect(page.locator('h1')).toContainText('DBCool');
     await page.locator('input[autocomplete="username"]').fill('admin');
     await page.locator('input[type="password"]').fill('secret123');
     await page.locator('button[type="submit"]').click();

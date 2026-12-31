@@ -27,6 +27,7 @@ import {
 } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import { searchApi, SEARCH_FACET_COLORS, type SearchResult } from '@/api/search';
+import { useIsMobile } from '@/hooks/useIsMobile';
 
 /** 搜索结果项组件 */
 function SearchResultItem({ result, onClick, t, active }: { result: SearchResult; onClick: () => void; t: (k: string) => string; active?: boolean }) {
@@ -48,9 +49,9 @@ function SearchResultItem({ result, onClick, t, active }: { result: SearchResult
       onClick={onClick}
       sx={{
         cursor: 'pointer',
-        bgcolor: active ? 'rgba(99,102,241,0.16)' : 'transparent',
-        '&:hover': { bgcolor: 'rgba(255,255,255,0.05)' },
-        borderBottom: '1px solid rgba(255,255,255,0.08)',
+        bgcolor: active ? 'rgba(37,99,235,0.09)' : 'transparent',
+        '&:hover': { bgcolor: 'rgba(37,99,235,0.05)' },
+        borderBottom: '1px solid var(--color-border-light)',
       }}
     >
       <Box sx={{ mr: 1, color }}>{getTypeIcon()}</Box>
@@ -85,6 +86,7 @@ function SearchResultItem({ result, onClick, t, active }: { result: SearchResult
 /** 全局搜索面板 — 从 AppLayout 触发 */
 export function GlobalSearchPanel() {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
   const [query, setQuery] = useState('');
@@ -167,18 +169,24 @@ export function GlobalSearchPanel() {
       <Button
         onClick={handleOpen}
         aria-label={t('globalSearch.title')}
+        startIcon={<SearchIcon sx={{ fontSize: 18 }} />}
         sx={{
-          minWidth: 'auto',
-          width: 40,
-          height: 40,
-          borderRadius: '50%',
-          p: 0,
-          bgcolor: 'var(--glass-bg-light)',
-          border: 'var(--glass-border)',
-          '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' },
+          minWidth: isMobile ? 34 : 'auto',
+          width: isMobile ? 34 : 'auto',
+          height: 34,
+          borderRadius: '17px',
+          px: isMobile ? 0 : 1.5,
+          color: 'var(--color-text-muted)',
+          bgcolor: '#f8fafc',
+          border: '1px solid var(--color-border-medium)',
+          fontSize: 13,
+          fontWeight: 400,
+          boxShadow: 'none',
+          '& .MuiButton-startIcon': { margin: isMobile ? 0 : undefined },
+          '&:hover': { bgcolor: '#f1f5f9', color: 'var(--color-primary-500)' },
         }}
       >
-        <SearchIcon />
+        {isMobile ? null : '搜索'}
       </Button>
 
       <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>

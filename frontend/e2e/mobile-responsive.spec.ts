@@ -75,8 +75,9 @@ test.describe('Mobile Responsive Tests', () => {
             data: {
               id: 'a1', templateName: '请假单', status: 'PENDING',
               submittedAt: '2026-10-01T00:00:00Z', currentTaskId: 'task-1',
+              myTaskId: 'task-1', canApprove: true, canCancel: true,
               formData: { title: '年假申请', reason: '休息' },
-              trail: [{ taskId: 'task-1', nodeId: '直属上级', status: 'PENDING' }],
+              trail: [{ taskId: 'task-1', nodeId: '直属上级', nodeName: '直属上级', assignee: 'u-boss', status: 'PENDING' }],
               cc: [],
             },
           }),
@@ -134,9 +135,9 @@ test.describe('Mobile Responsive Tests', () => {
     await page.waitForLoadState('networkidle');
 
     await expect(page.getByRole('heading', { name: '请假单' })).toBeVisible();
-    await expect(page.getByText('审批记录')).toBeVisible();
-    await expect(page.getByText('审批操作')).toBeVisible();
-    await expect(page.getByRole('button', { name: '通过' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '审批进度' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '审批处理' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '同意' })).toBeVisible();
     await expectNoPageOverflow(page);
   });
 

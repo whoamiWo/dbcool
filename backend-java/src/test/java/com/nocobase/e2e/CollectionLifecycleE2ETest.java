@@ -52,22 +52,36 @@ class CollectionLifecycleE2ETest {
     @Autowired TestRestTemplate rest;
     @Autowired UserRepository userRepository;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired com.nocobase.auth.RoleRepository roleRepository;
+    @Autowired com.nocobase.auth.UserRoleRepository userRoleRepository;
 
     private final ObjectMapper json = new ObjectMapper();
     private String accessToken;
 
     @BeforeEach
     void setUpAdminUser() {
-        // 创建 admin / admin123
-        if (userRepository.findByUsername("e2e_admin").isEmpty()) {
-            UserEntity u = new UserEntity();
-            u.setId(UUID.randomUUID());
-            u.setUsername("e2e_admin");
-            u.setPasswordHash(passwordEncoder.encode("admin123"));
-            u.setTenantId("tenant_default");
-            u.setDisplayName("E2E Admin");
-            u.setCreatedAt(Instant.now());
-            userRepository.save(u);
+        // 创建 e2e_admin / admin123 并分配 admin 角色（POST /api/collections 要求 ROLE_ADMIN）
+        UserEntity u = userRepository.findByUsername("e2e_admin").orElseGet(() -> {
+            UserEntity created = new UserEntity();
+            created.setId(UUID.randomUUID());
+            created.setUsername("e2e_admin");
+            created.setPasswordHash(passwordEncoder.encode("admin123"));
+            created.setTenantId("tenant_default");
+            created.setDisplayName("E2E Admin");
+            created.setCreatedAt(Instant.now());
+            return userRepository.save(created);
+        });
+        var adminRole = roleRepository.findByNameAndTenantId("admin", "tenant_default").orElseGet(() -> {
+            var r = new com.nocobase.auth.RoleEntity();
+            r.setId(UUID.randomUUID());
+            r.setName("admin");
+            r.setTenantId("tenant_default");
+            r.setCreatedAt(Instant.now());
+            return roleRepository.save(r);
+        });
+        if (userRoleRepository.findByIdUserId(u.getId()).stream()
+                .noneMatch(ur -> ur.getId().getRoleId().equals(adminRole.getId()))) {
+            userRoleRepository.save(new com.nocobase.auth.UserRoleEntity(u.getId(), adminRole.getId()));
         }
     }
 

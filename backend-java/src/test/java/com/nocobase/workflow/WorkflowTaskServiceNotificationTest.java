@@ -165,6 +165,7 @@ class WorkflowTaskServiceNotificationTest {
         task.setId(UUID.randomUUID());
         task.setInstanceId(instanceId);
         task.setAssignee(assignee);
+        task.setTenantId(TENANT);
         task.setStatus(WorkflowTaskEntity.Status.PENDING);
         task.setNodeId("n1");
         WorkflowInstanceEntity ins = instance(WorkflowInstanceEntity.Status.PENDING);
@@ -175,12 +176,12 @@ class WorkflowTaskServiceNotificationTest {
         when(taskRepository.findById(task.getId())).thenReturn(Optional.of(task));
         when(instanceRepository.findById(instanceId)).thenReturn(Optional.of(ins));
         when(workflowRepository.findById(ins.getWorkflowId())).thenReturn(Optional.of(wf));
-        service.approveTask(task.getId(), null);
+        service.approveTask(TENANT, task.getId(), null, task.getAssignee());
         wf.setNodesJson("[]");
         task.setId(UUID.randomUUID());
         task.setStatus(WorkflowTaskEntity.Status.PENDING);
         when(taskRepository.findById(task.getId())).thenReturn(Optional.of(task));
-        service.approveTask(task.getId(), null);
+        service.approveTask(TENANT, task.getId(), null, task.getAssignee());
         assertThat(ins.getStatus()).isEqualTo(WorkflowInstanceEntity.Status.COMPLETED);
     }
 
@@ -211,5 +212,143 @@ class WorkflowTaskServiceNotificationTest {
 
         verify(notifier).notifyIfFailed(eq(failed), eq(failed.getWorkflowId()),
                 any(), any(), eq(TENANT));
+    }
+
+    @Test
+    @DisplayName("approveTask 空 tenantId 回退 TenantContext，存在会签兄弟任务时保持等待")
+    void approveTask_tenantFallbackAndCountersignWait() {
+        WorkflowTaskEntity task = new WorkflowTaskEntity();
+        task.setId(UUID.randomUUID());
+        task.setInstanceId(instanceId);
+        task.setAssignee(assignee);
+        task.setTenantId(TENANT);
+        task.setNodeId("n1");
+        task.setStatus(WorkflowTaskEntity.Status.PENDING);
+        WorkflowInstanceEntity ins = instance(WorkflowInstanceEntity.Status.PENDING);
+        when(taskRepository.findById(task.getId())).thenReturn(Optional.of(task));
+        when(taskRepository.findByInstanceIdAndNodeIdAndStatus(
+                instanceId, "n1", WorkflowTaskEntity.Status.PENDING))
+                .thenReturn(List.of(new WorkflowTaskEntity()));
+        when(instanceRepository.findById(instanceId)).thenReturn(Optional.of(ins));
+
+        com.nocobase.tenant.TenantContext.set(TENANT);
+        try {
+            var outcome = service.approveTask(null, task.getId(), "同意", assignee);
+            assertThat(outcome.waitingForOthers()).isTrue();
+            assertThat(outcome.pendingCount()).isEqualTo(1);
+        } finally {
+            com.nocobase.tenant.TenantContext.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("rejectTask 任务 tenant_id 为空时回查实例租户，驳回同步单据状态并带意见与长标题通知")
+    void rejectTask_tenantFallbackSyncAndNotifyPayload() {
+        WorkflowTaskEntity task = new WorkflowTaskEntity();
+        task.setId(UUID.randomUUID());
+        task.setInstanceId(instanceId);
+        task.setAssignee(assignee);
+        task.setTenantId(null);
+        task.setNodeId("n1");
+        task.setStatus(WorkflowTaskEntity.Status.PENDING);
+        WorkflowInstanceEntity ins = instance(WorkflowInstanceEntity.Status.PENDING);
+        ins.setWorkflowId(UUID.randomUUID());
+        WorkflowEntity wf = new WorkflowEntity();
+        wf.setId(ins.getWorkflowId());
+        when(taskRepository.findById(task.getId())).thenReturn(Optional.of(task));
+        when(instanceRepository.findById(instanceId)).thenReturn(Optional.of(ins));
+        when(workflowRepository.findById(ins.getWorkflowId())).thenReturn(Optional.of(wf));
+
+        ApprovalRequestEntity req = new ApprovalRequestEntity();
+        req.setId(requestId);
+        req.setInstanceId(instanceId);
+        req.setTenantId(TENANT);
+        req.setApplicantId(applicant);
+        req.setFormDataJson("{\"title\":\"这是一个非常非常长的请假审批标题超过二十个字符\"}");
+        when(approvalRequestRepository.findByInstanceId(instanceId)).thenReturn(Optional.of(req));
+        when(approvalRequestRepository.findById(requestId)).thenReturn(Optional.of(req));
+        when(approvalCcRepository.findByRequestId(requestId)).thenReturn(List.of());
+
+        com.nocobase.approval.ApprovalService approvalService =
+                mock(com.nocobase.approval.ApprovalService.class);
+        ReflectionTestUtils.setField(service, "approvalService", approvalService);
+
+        com.nocobase.tenant.TenantContext.set(TENANT);
+        WorkflowInstanceEntity result;
+        try {
+            result = service.rejectTask(" ", task.getId(), "材料不全", assignee);
+        } finally {
+            com.nocobase.tenant.TenantContext.clear();
+        }
+        // 任务 tenant_id 回查实例租户后若仍与请求租户不一致必须 404
+        task.setTenantId(TENANT);
+        var wrongTenant = org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> service.rejectTask("tenant_other", task.getId(), "no", assignee));
+        assertThat(wrongTenant.getStatusCode()).isEqualTo(org.springframework.http.HttpStatus.NOT_FOUND);
+        assertThat(result.getStatus()).isEqualTo(WorkflowInstanceEntity.Status.FAILED);
+        verify(approvalService).syncStatus(req, null);
+        verify(notifyDispatcher).notifyOne(eq(NotifyDispatcher.APPROVAL_RESULT), eq(applicant),
+                org.mockito.ArgumentMatchers.argThat(p ->
+                        p.title().startsWith("审批被驳回：")
+                                && p.title().endsWith("…")
+                                && "审批意见：材料不全".equals(p.body())));
+    }
+
+    @Test
+    @DisplayName("边界容错：空租户拒绝、同步异常与坏表单 JSON 不影响驳回结果、待办通知空 assignee 跳过")
+    void defensiveBranchesAndExceptionIsolation() {
+        assertThat(org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> ReflectionTestUtils.invokeMethod(service, "loadTenantTask", UUID.randomUUID(), "  "))
+                .getStatusCode()).isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN);
+
+        // syncApprovalRequestQuietly 在仓储抛错时只记日志不抛出
+        com.nocobase.approval.ApprovalService approvalService =
+                mock(com.nocobase.approval.ApprovalService.class);
+        ReflectionTestUtils.setField(service, "approvalService", approvalService);
+        when(approvalRequestRepository.findById(any())).thenThrow(new RuntimeException("db error"));
+        ReflectionTestUtils.invokeMethod(service, "syncApprovalRequestQuietly", UUID.randomUUID());
+        verify(approvalService, never()).syncStatus(any(), any());
+
+        // shortTitle 回退 applicant、空串兜底与坏 JSON 兜底
+        String byApplicant = ReflectionTestUtils.invokeMethod(service, "shortTitle", "{\"applicant\":\"张三\"}");
+        assertThat(byApplicant).isEqualTo("张三");
+        assertThat((String) ReflectionTestUtils.invokeMethod(service, "shortTitle", "{bad")).isEqualTo("审批单");
+        assertThat((String) ReflectionTestUtils.invokeMethod(service, "shortTitle", (String) null))
+                .isEqualTo("审批单");
+
+        // notifyTodoTasks 跳过 null assignee，仓储异常被捕获
+        WorkflowTaskEntity nullAssignee = new WorkflowTaskEntity();
+        when(taskRepository.findByInstanceIdAndStatus(instanceId, WorkflowTaskEntity.Status.PENDING))
+                .thenReturn(List.of(nullAssignee));
+        ReflectionTestUtils.invokeMethod(service, "notifyTodoTasks", instance(WorkflowInstanceEntity.Status.PENDING));
+        verify(notifyDispatcher, never()).notifyOne(eq(NotifyDispatcher.APPROVAL_TODO), any(), any());
+
+        // resolveNextNodeId 命中合法边目标
+        String next = service.resolveNextNodeId("n1",
+                List.of(java.util.Map.of("source", "n1", "target", "n2")),
+                List.of(java.util.Map.of("id", "n1"), java.util.Map.of("id", "n2")), 0);
+        assertThat(next).isEqualTo("n2");
+    }
+
+    @Test
+    @DisplayName("approveByExternalBinding 工作流不存在抛 404")
+    void approveByExternalBinding_missingWorkflow_throws404() {
+        ApprovalRequestEntity req = new ApprovalRequestEntity();
+        req.setId(requestId);
+        req.setInstanceId(instanceId);
+        req.setStatus(ApprovalRequestEntity.STATUS_PENDING);
+        req.setExternalPushStatus("PUSHED");
+        when(approvalRequestRepository.findByIdAndTenantId(requestId, TENANT)).thenReturn(Optional.of(req));
+        WorkflowInstanceEntity ins = instance(WorkflowInstanceEntity.Status.PENDING);
+        ins.setWorkflowId(UUID.randomUUID());
+        when(instanceRepository.findLockedByIdAndTenantId(instanceId, TENANT)).thenReturn(Optional.of(ins));
+        when(workflowRepository.findByIdAndTenantId(ins.getWorkflowId(), TENANT)).thenReturn(Optional.empty());
+
+        var ex = org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> service.approveByExternalBinding(TENANT, requestId, true, "ok"));
+        assertThat(ex.getStatusCode()).isEqualTo(org.springframework.http.HttpStatus.NOT_FOUND);
     }
 }

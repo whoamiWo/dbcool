@@ -84,7 +84,7 @@ export function SearchResultsPage() {
               cursor: 'pointer',
               border: '1px solid var(--color-border-light)',
               background: type === tp ? 'var(--color-primary-500)' : 'transparent',
-              color: 'var(--color-text-primary)',
+              color: type === tp ? '#ffffff' : 'var(--color-text-primary)',
             }}
           >
             {tp ? SEARCH_FACET_LABELS[tp] ?? tp : '全部'}

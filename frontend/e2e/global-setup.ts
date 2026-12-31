@@ -32,8 +32,9 @@ async function globalSetup() {
   }
   const api = await request.newContext();
 
+  const adminPassword = process.env.E2E_ADMIN_PASSWORD || 'admin123';
   const login = await api.post(`${BASE_URL}/api/auth/login`, {
-    data: { username: 'admin', password: 'admin123' },
+    data: { username: 'admin', password: adminPassword },
   });
 
   if (login.status() !== 200) {

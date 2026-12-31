@@ -40,7 +40,10 @@ export function RolesListPage() {
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin', 'roles'],
-    queryFn: () => apiClient.get<RoleMeta[]>('/admin/roles'),
+    queryFn: async () => {
+      const r = await apiClient.get<RoleMeta[] | { data?: RoleMeta[] }>('/admin/roles');
+      return Array.isArray(r) ? r : (r?.data ?? []);
+    },
   });
 
   const createMutation = useMutation({
@@ -101,7 +104,7 @@ export function RolesListPage() {
       )}
 
       {showCreate && (
-        <div style={{ padding: 16, background: 'var(--color-text-primary)', borderRadius: 8, marginBottom: 16, boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
+        <div style={{ padding: 16, background: 'var(--color-surface)', borderRadius: 8, marginBottom: 16, boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
           <div style={{ marginBottom: 8 }}>
             <label htmlFor="r-lbl-1">{t('roles.nameLabel')}</label>
             <input id="r-lbl-1" value={name} onChange={(e) => setName(e.target.value)} placeholder="editor" style={{ padding: 6, width: '100%', fontFamily: 'monospace' }} />
@@ -129,7 +132,7 @@ export function RolesListPage() {
           <button
             onClick={() => createMutation.mutate()}
             disabled={!name || createMutation.isPending}
-            style={{ padding: '8px 16px', background: 'var(--color-success)', color: 'var(--color-text-primary)', border: 'none', borderRadius: 4, cursor: 'pointer' }}
+            style={{ padding: '8px 16px', background: 'var(--color-success)', color: '#ffffff', border: 'none', borderRadius: 4, cursor: 'pointer' }}
           >
             {t('common.create')}
           </button>
@@ -142,7 +145,7 @@ export function RolesListPage() {
             key={r.id}
             style={{
               padding: 16,
-              background: 'var(--color-text-primary)',
+              background: 'var(--color-surface)',
               borderRadius: 8,
               boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
             }}
@@ -178,7 +181,7 @@ export function RolesListPage() {
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
               <Link
                 to={`/admin/acl?roleId=${r.id}`}
-                style={{ padding: '4px 8px', background: 'var(--color-secondary-500)', color: 'var(--color-text-primary)', textDecoration: 'none', borderRadius: 4, fontSize: 12 }}
+                style={{ padding: '4px 8px', background: 'var(--color-secondary-500)', color: '#ffffff', textDecoration: 'none', borderRadius: 4, fontSize: 12 }}
               >
                 {t('roles.aclConfig')}
               </Link>
@@ -187,7 +190,7 @@ export function RolesListPage() {
                   onClick={() => {
                     if (confirm(t('roles.deleteConfirm', { name: r.name }))) deleteMutation.mutate(r.id);
                   }}
-                  style={{ padding: '4px 8px', background: 'var(--color-error)', color: 'var(--color-text-primary)', border: 'none', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
+                  style={{ padding: '4px 8px', background: 'var(--color-error)', color: '#ffffff', border: 'none', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}
                 >
                   {t('common.delete')}
                 </button>

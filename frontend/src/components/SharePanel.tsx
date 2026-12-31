@@ -82,7 +82,7 @@ export function SharePanel({ viewId, initialShares = [], onChange, onSave }: Sha
                 alignItems: 'center',
                 gap: 8,
                 padding: '6px 8px',
-                background: 'var(--color-text-primary)',
+                background: 'var(--color-surface)',
                 borderRadius: 4,
                 marginBottom: 6,
               }}

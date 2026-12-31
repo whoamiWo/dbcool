@@ -12,11 +12,18 @@ import os
 import re
 import secrets
 
-TEMPLATE = "/etc/nginx/nginx.conf.template"
-OUTPUT = "/etc/nginx/conf.d/default.conf"
-INDEX_HTML = "/usr/share/nginx/html/index.html"
+# 生产镜像使用固定路径；渲染自测可用环境变量覆盖，避免依赖容器目录。
+TEMPLATE = os.environ.get("TEMPLATE", "/etc/nginx/nginx.conf.template")
+OUTPUT = os.environ.get("OUTPUT", "/etc/nginx/conf.d/default.conf")
+INDEX_HTML = os.environ.get("INDEX_HTML", "/usr/share/nginx/html/index.html")
 NONCE_PLACEHOLDER = "__CSP_NONCE__"
 PUBLIC_HOST = os.environ.get("PUBLIC_HOST", "").strip()
+SERVER_NAME = os.environ.get("SERVER_NAME", "").strip() or (PUBLIC_HOST if PUBLIC_HOST else "_")
+ENABLE_TLS = os.environ.get("ENABLE_TLS", "").strip() or ("1" if PUBLIC_HOST else "0")
+if ENABLE_TLS not in {"0", "1"}:
+    raise SystemExit("[entrypoint] ENABLE_TLS 必须为 0 或 1")
+TLS_PORT = os.environ.get("FRONTEND_TLS_PORT", "443").strip() or "443"
+HTTPS_ORIGIN = "https://$host" if TLS_PORT == "443" else "https://$host:" + TLS_PORT
 
 # Wave4 待办池 #13：蓝绿发布 —— 后端服务名按 BACKEND_COLOR 切换。
 # blue 用现网 backend-java / backend-python；green 用 *-green 副本（蓝绿切换时
@@ -27,8 +34,6 @@ if BACKEND_COLOR not in {"blue", "green"}:
     BACKEND_COLOR = "blue"
 JAVA_BACKEND = "backend-java-green" if BACKEND_COLOR == "green" else "backend-java"
 PYTHON_BACKEND = "backend-python-green" if BACKEND_COLOR == "green" else "backend-python"
-SERVER_NAME = PUBLIC_HOST if PUBLIC_HOST else "_"
-ENABLE_TLS = "1" if PUBLIC_HOST else "0"
 
 MIN_NONCE_LEN = 16
 # 允许标准 base64（+ / =）与 URL-safe base64（- _）
@@ -102,6 +107,7 @@ CSP_VALUE = "default-src 'self'; script-src 'self' 'unsafe-inline'; " \
     "connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self';"
 
 # 域名模式 443 server 块（仅 ENABLE_TLS=1 注入）
+# 顶层已声明 map $http_upgrade $connection_upgrade，此处无需重复声明
 TLS_BLOCK = "\n# ---------- HTTPS 443 server 块（域名模式） ----------\n" \
     "server {\n" \
     "    listen 443 ssl;\n" \
@@ -139,29 +145,95 @@ TLS_BLOCK = "\n# ---------- HTTPS 443 server 块（域名模式） ----------\n"
     "    # 必须放在 /api/ 之前，否则会被 /api/ 截获转发到 Java；只放行该精确前缀。\n" \
     "    location ^~ /api/admin/backup {\n" \
     "        proxy_pass http://" + PYTHON_BACKEND + ":8000;\n" \
-    "        proxy_set_header Host $host;\n" \
+    "        proxy_set_header Host $http_host;\n" \
     "        proxy_set_header X-Real-IP $remote_addr;\n" \
     "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n" \
     "        proxy_set_header X-Forwarded-Proto $scheme;\n" \
+    "        proxy_set_header X-Forwarded-Host $http_host;\n" \
     "        proxy_read_timeout 300s;\n" \
     "        proxy_send_timeout 300s;\n" \
     "        client_max_body_size 512m;\n" \
     "    }\n" \
     "\n" \
-    "    location /api/ {\n" \
+    "    location ^~ /oauth2/ {\n" \
     "        proxy_pass http://" + JAVA_BACKEND + ":8080;\n" \
-    "        proxy_set_header Host $host;\n" \
+    "        proxy_set_header Host $http_host;\n" \
     "        proxy_set_header X-Real-IP $remote_addr;\n" \
     "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n" \
     "        proxy_set_header X-Forwarded-Proto $scheme;\n" \
+    "        proxy_set_header X-Forwarded-Host $http_host;\n" \
+    "    }\n" \
+    "\n" \
+    "    location ^~ /login/oauth2/ {\n" \
+    "        proxy_pass http://" + JAVA_BACKEND + ":8080;\n" \
+    "        proxy_set_header Host $http_host;\n" \
+    "        proxy_set_header X-Real-IP $remote_addr;\n" \
+    "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n" \
+    "        proxy_set_header X-Forwarded-Proto $scheme;\n" \
+    "        proxy_set_header X-Forwarded-Host $http_host;\n" \
+    "    }\n" \
+    "\n" \
+    "    location ^~ /ws/im {\n" \
+    "        proxy_pass http://" + JAVA_BACKEND + ":8080;\n" \
+    "        proxy_http_version 1.1;\n" \
+    "        proxy_set_header Upgrade $http_upgrade;\n" \
+    "        proxy_set_header Connection $connection_upgrade;\n" \
+    "        proxy_set_header Host $http_host;\n" \
+    "        proxy_set_header X-Real-IP $remote_addr;\n" \
+    "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n" \
+    "        proxy_set_header X-Forwarded-Proto $scheme;\n" \
+    "        proxy_set_header X-Forwarded-Host $http_host;\n" \
+    "        proxy_read_timeout 3600s;\n" \
+    "        proxy_send_timeout 3600s;\n" \
+    "        proxy_buffering off;\n" \
+    "    }\n" \
+    "\n" \
+    "    location ^~ /ws/huddle {\n" \
+    "        proxy_pass http://" + JAVA_BACKEND + ":8080;\n" \
+    "        proxy_http_version 1.1;\n" \
+    "        proxy_set_header Upgrade $http_upgrade;\n" \
+    "        proxy_set_header Connection $connection_upgrade;\n" \
+    "        proxy_set_header Host $http_host;\n" \
+    "        proxy_set_header X-Real-IP $remote_addr;\n" \
+    "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n" \
+    "        proxy_set_header X-Forwarded-Proto $scheme;\n" \
+    "        proxy_set_header X-Forwarded-Host $http_host;\n" \
+    "        proxy_read_timeout 3600s;\n" \
+    "        proxy_send_timeout 3600s;\n" \
+    "        proxy_buffering off;\n" \
+    "    }\n" \
+    "\n" \
+    "    location ^~ /api/ai/ws/ {\n" \
+    "        proxy_pass http://" + PYTHON_BACKEND + ":8000;\n" \
+    "        proxy_http_version 1.1;\n" \
+    "        proxy_set_header Upgrade $http_upgrade;\n" \
+    "        proxy_set_header Connection $connection_upgrade;\n" \
+    "        proxy_set_header Host $http_host;\n" \
+    "        proxy_set_header X-Real-IP $remote_addr;\n" \
+    "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n" \
+    "        proxy_set_header X-Forwarded-Proto $scheme;\n" \
+    "        proxy_set_header X-Forwarded-Host $http_host;\n" \
+    "        proxy_read_timeout 3600s;\n" \
+    "        proxy_send_timeout 3600s;\n" \
+    "        proxy_buffering off;\n" \
+    "    }\n" \
+    "\n" \
+    "    location /api/ {\n" \
+    "        proxy_pass http://" + JAVA_BACKEND + ":8080;\n" \
+    "        proxy_set_header Host $http_host;\n" \
+    "        proxy_set_header X-Real-IP $remote_addr;\n" \
+    "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n" \
+    "        proxy_set_header X-Forwarded-Proto $scheme;\n" \
+    "        proxy_set_header X-Forwarded-Host $http_host;\n" \
     "    }\n" \
     "\n" \
     "    location /api/ai/ {\n" \
     "        proxy_pass http://" + PYTHON_BACKEND + ":8000;\n" \
-    "        proxy_set_header Host $host;\n" \
+    "        proxy_set_header Host $http_host;\n" \
     "        proxy_set_header X-Real-IP $remote_addr;\n" \
     "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n" \
     "        proxy_set_header X-Forwarded-Proto $scheme;\n" \
+    "        proxy_set_header X-Forwarded-Host $http_host;\n" \
     "    }\n" \
     "\n" \
     "    location /assets/ {\n" \
@@ -208,6 +280,7 @@ else:
 
 # 替换占位符
 text = text.replace("${SERVER_NAME}", SERVER_NAME)
+text = text.replace("${HTTPS_ORIGIN}", HTTPS_ORIGIN)
 # PHASE130: 注入 style-src 值（含 nonce）
 text = text.replace("${CSP_STYLE_SRC}", STYLE_SRC)
 

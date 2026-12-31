@@ -36,12 +36,12 @@ describe('LoginPage', () => {
   it('渲染标题、表单字段、登录按钮、提示', () => {
     renderLogin();
 
-    expect(screen.getByRole('heading', { name: /NocoBase/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /DBCool/i })).toBeInTheDocument();
     // 至少有两个 input:username + password
     const inputs = screen.getAllByRole('textbox');
     expect(inputs.length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByRole('button', { name: /登录/ }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/任意非空账号密码可登录/)).toBeInTheDocument();
+    expect(screen.getByText(/请使用管理员分配的账号登录/)).toBeInTheDocument();
   });
 
   it('校验:空用户名 + 空密码提交不发起请求', async () => {
@@ -164,5 +164,29 @@ describe('LoginPage', () => {
 
     const inputs = screen.getAllByRole('textbox');
     expect(inputs[0]).toHaveValue('previous_user');
+  });
+
+  it('OIDC 已启用（apiClient 解信封后的 {code:0,data:{enabled:true}} 形状）→ 显示 SSO 按钮', async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      code: 0,
+      message: 'success',
+      data: { enabled: true, loginPath: '/oauth2/authorization/nocobase-oidc' },
+    } as any);
+    renderLogin();
+    const btn = await screen.findByTestId('oidc-sso-button');
+    expect(btn).toBeInTheDocument();
+  });
+
+  it('OIDC 未启用（enabled=false）→ 不显示 SSO 按钮', async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      code: 0,
+      message: 'success',
+      data: { enabled: false, loginPath: '' },
+    } as any);
+    renderLogin();
+    await waitFor(() => {
+      expect(apiClient.get).toHaveBeenCalledWith('/auth/oidc/config');
+    });
+    expect(screen.queryByTestId('oidc-sso-button')).not.toBeInTheDocument();
   });
 });

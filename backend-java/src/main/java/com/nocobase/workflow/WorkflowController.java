@@ -48,6 +48,8 @@ public class WorkflowController {
     private final ObjectMapper objectMapper;
     private final WorkflowEngine engine;
     private final com.nocobase.audit.AuditService auditService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.nocobase.approval.ApprovalRequestRepository approvalRequestRepository;
     /** Week 42 D4b.2 — R08 死循环防护:静态图校验器。 */
     private final WorkflowGraphValidator graphValidator;
 
@@ -387,23 +389,44 @@ public class WorkflowController {
     //  Instance + Tasks(US-407, US-408)
     // ============================================================
 
+    public Map<String, Object> listInstances(UUID workflowId) {
+        return listInstances(workflowId, null);
+    }
+
     @PreAuthorize("isAuthenticated()")
     @GetMapping("/instances")
-    public Map<String, Object> listInstances(@RequestParam(required = false) UUID workflowId) {
-        // Week 41 D6 G1:从 TenantContext 取当前租户
+    public Map<String, Object> listInstances(@RequestParam(required = false) UUID workflowId,
+                                             @AuthenticationPrincipal AuthenticatedUser user) {
         String tenant = TenantContext.currentTenantId();
         List<WorkflowInstanceEntity> list = (workflowId != null)
                 ? instanceRepository.findByWorkflowIdAndTenantIdOrderByStartedAtDesc(workflowId, tenant)
                 : instanceRepository.findByTenantIdOrderByStartedAtDesc(tenant);
+        // 数据隔离：非管理员仅能看到自己发起或作为审批任务参与者的实例，避免泄露他人表单数据
+        if (user != null && !isAdminUser(user)) {
+            list = list.stream().filter(i -> isMyInstance(i, user.userId())
+                    || taskRepository.existsByInstanceIdAndAssignee(i.getId(), user.userId())).toList();
+        }
         return Map.of("code", 0, "message", "success",
                 "data", list.stream().map(this::instanceToDto).toList());
     }
 
+    public Map<String, Object> getInstance(UUID id) {
+        return getInstance(id, null);
+    }
+
     @PreAuthorize("isAuthenticated()")
     @GetMapping("/instances/{id}")
-    public Map<String, Object> getInstance(@PathVariable UUID id) {
+    public Map<String, Object> getInstance(@PathVariable UUID id,
+                                           @AuthenticationPrincipal AuthenticatedUser user) {
         WorkflowInstanceEntity i = instanceRepository.findByIdAndTenantId(id, TenantContext.currentTenantId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "实例不存在"));
+        if (user != null && !isAdminUser(user)) {
+            boolean isTaskAssignee = taskRepository.findByInstanceId(id).stream()
+                    .anyMatch(t -> user.userId().equals(t.getAssignee()));
+            if (!isMyInstance(i, user.userId()) && !isTaskAssignee) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无权查看该流程实例");
+            }
+        }
         Map<String, Object> dto = instanceToDto(i);
         dto.put("tasks", taskRepository.findByInstanceId(id).stream()
                 .map(this::taskToDto).toList());
@@ -433,7 +456,9 @@ public class WorkflowController {
             @AuthenticationPrincipal AuthenticatedUser user
     ) {
         // Wave4 待办池 #10：逻辑搬迁至 WorkflowTaskService（Controller/webhook 共用同一推进路径）
-        WorkflowTaskService.ApproveOutcome outcome = taskService.approveTask(id, body != null ? body.get("comment") : null);
+        WorkflowTaskService.ApproveOutcome outcome = taskService.approveTask(
+                user != null ? user.tenantId() : null, id,
+                body != null ? body.get("comment") : null, user != null ? user.userId() : null);
         String message = outcome.waitingForOthers()
                 ? "approved, waiting for other approvers (" + outcome.pendingCount() + " pending)"
                 : (outcome.instance().getStatus() == WorkflowInstanceEntity.Status.PENDING
@@ -449,10 +474,13 @@ public class WorkflowController {
     @Transactional
     public Map<String, Object> reject(
             @PathVariable UUID id,
-            @RequestBody(required = false) Map<String, String> body
+            @RequestBody(required = false) Map<String, String> body,
+            @AuthenticationPrincipal AuthenticatedUser user
     ) {
-        // Wave4 待办池 #10：逻辑搬迁至 WorkflowTaskService
-        WorkflowInstanceEntity instance = taskService.rejectTask(id, body != null ? body.get("comment") : null, null);
+        // Wave4 待办池 #10：逻辑搬迁至 WorkflowTaskService（强制校验租户归属与任务指派人/本租户管理员）
+        WorkflowInstanceEntity instance = taskService.rejectTask(
+                user != null ? user.tenantId() : null, id, body != null ? body.get("comment") : null,
+                user != null ? user.userId() : null);
         return Map.of("code", 0, "message", "workflow rejected",
                 "data", instanceToDto(instance));
     }
@@ -583,4 +611,35 @@ public class WorkflowController {
             String edges,
             Boolean enabled
     ) {}
+
+    private boolean isAdminUser(com.nocobase.auth.JwtAuthFilter.AuthenticatedUser user) {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))) return true;
+        return false;
+    }
+
+    private boolean isMyInstance(WorkflowInstanceEntity i, UUID userId) {
+        try {
+            if (approvalRequestRepository != null) {
+                var req = approvalRequestRepository.findByInstanceId(i.getId()).orElse(null);
+                if (req != null) return userId.equals(req.getApplicantId());
+            }
+            String ctx = i.getTriggerDataJson();
+            if (ctx == null) return false;
+            Map<String, Object> m = objectMapper.readValue(ctx, Map.class);
+            for (String k : List.of("userId", "applicantId", "applicant_id", "initiatorId")) {
+                Object uid = m.get(k);
+                if (uid != null && userId.toString().equals(String.valueOf(uid))) return true;
+            }
+            if (m.get("formData") instanceof Map<?, ?> fm) {
+                for (String k : List.of("userId", "applicantId", "applicant_id", "initiatorId")) {
+                    Object uid = fm.get(k);
+                    if (uid != null && userId.toString().equals(String.valueOf(uid))) return true;
+                }
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
 }

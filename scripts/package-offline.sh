@@ -7,16 +7,15 @@
 #   APP_VERSION=<已发布tag> bash scripts/package-offline.sh --skip-build # 用本地已有镜像打包
 #   bash scripts/package-offline.sh --help
 #
-# 产物：dist/dbcool-offline-<version>.tar.gz
-#   packaging/offline/ 目录含：images.tar / docker-compose.offline.yml /
-#     .env.example / install-offline.sh / offline-smoke.py / image-tags.txt / SHA256SUMS
+# 产物：dist/dbcool-offline-<version>.tar.gz（临时 staging，退出时清理）
+#   offline/ 目录仅含显式白名单文件；数据库初始化 SQL 位于 offline/scripts/db-init/
 #
 # 退出码：0 = 成功；2 = 前置条件缺失（APP_VERSION / docker / 镜像缺失）
 # =====================================================================
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OUT="$ROOT/packaging/offline"
+SOURCE_OUT="$ROOT/packaging/offline"
 DIST="$ROOT/dist"
 SKIP_BUILD=0
 while [[ $# -gt 0 ]]; do
@@ -30,12 +29,27 @@ done
 VERSION="${APP_VERSION:-}"
 [[ -z "$VERSION" ]] && { echo "❌ 退出码 2：必须显式设置 APP_VERSION（已发布镜像 tag；不会回退到 VERSION）" >&2; exit 2; }
 export APP_VERSION="$VERSION"
+# 所有本地前置条件必须在 build-images.sh / docker save 之前验证。
+command -v python3 >/dev/null 2>&1 || { echo "❌ 退出码 2：python3 不可用" >&2; exit 2; }
+python3 -c 'import yaml' >/dev/null 2>&1 \
+  || { echo "❌ 退出码 2：python3 缺少 PyYAML（import yaml 失败）" >&2; exit 2; }
+[[ -x "$SOURCE_OUT/install-offline.sh" ]] \
+  || { echo "❌ 退出码 2：packaging/offline/install-offline.sh 缺失或不可执行" >&2; exit 2; }
+[[ -f "$ROOT/scripts/offline-smoke.py" ]] \
+  || { echo "❌ 退出码 2：scripts/offline-smoke.py 缺失" >&2; exit 2; }
+[[ -s "$ROOT/scripts/db-init/01-extensions.sql" ]] \
+  || { echo "❌ 退出码 2：scripts/db-init/01-extensions.sql 缺失或为空" >&2; exit 2; }
 command -v docker >/dev/null || { echo "❌ 退出码 2：docker 不可用"; exit 2; }
 REGISTRY="${IMAGE_REGISTRY:-ghcr.io/whoamiwo/dbcool}"
 BASE_IMAGES=(pgvector/pgvector:pg16 redis:7.4-alpine \
   minio/minio:RELEASE.2025-09-07T16-13-09Z rabbitmq:3.13.7-management-alpine)
 
-mkdir -p "$OUT" "$DIST"
+mkdir -p "$DIST"
+STAGING="$(mktemp -d "$DIST/.offline-staging.XXXXXX")"
+OUT="$STAGING/offline"
+mkdir -p "$OUT/scripts/db-init"
+cleanup() { rm -rf -- "$STAGING"; }
+trap cleanup EXIT HUP INT TERM
 
 if [[ $SKIP_BUILD -eq 0 ]]; then
   bash "$ROOT/scripts/build-images.sh" --load
@@ -127,15 +141,31 @@ JAVA_PORT=8080
 PYTHON_PORT=8000
 CRDT_PORT=3100
 FRONTEND_PORT=80
+# 可选：HTTPS 与域名配置（TLS 默认规则：ENABLE_TLS 非空时按 1/0 决定；留空时 PUBLIC_HOST 非空即启用 TLS）
+# 启用 TLS 且证书目录下无证书时，安装器自动生成自签证书到 FRONTEND_CERT_DIR（默认 ./certs），
+# smoke 以该证书链严格校验（check_hostname=True、CERT_REQUIRED，绝不关闭校验）
+# PUBLIC_HOST=
+# ENABLE_TLS=
+# FRONTEND_TLS_PORT=443
+# 证书目录（nginx 挂载 <目录>/fullchain.pem 与 privkey.pem；企业 CA 证书链放此目录即可）
+# FRONTEND_CERT_DIR=./certs
 # 可选：前端非回环绑定地址（smoke 优先探测该地址；留空用 127.0.0.1）
 # FRONTEND_BIND_ADDR=127.0.0.1
-# 可选：私有 CA / 自签证书路径（默认使用包内 certs/fullchain.pem，若存在；smoke 不关闭证书校验）
-# SMOKE_CA_BUNDLE=/path/to/fullchain.pem
+# 可选：仅 smoke 客户端信任的 CA 包路径（例如企业 CA 根证书，与 nginx 服务端证书目录分开时设置）
+# SMOKE_CA_BUNDLE=/path/to/ca-bundle.pem
+# 可选：通用 OIDC 单点登录（需 IdP 侧登记回调 <外部基址>/login/oauth2/code/nocobase-oidc）
+# OIDC_ENABLED=false
+# OIDC_ISSUER_URI=https://keycloak.example.com/realms/dbcool
+# OIDC_CLIENT_ID=dbcool
+# OIDC_CLIENT_SECRET=replace-with-client-secret
+# OIDC_SUCCESS_REDIRECT=/oidc/callback
 EOF
 
-# 5) 将健康 smoke 与精确镜像清单（4 应用 + 4 基础）纳入离线包。
+# 5) 只复制白名单资产；staging 为空目录，不继承源码目录中的证书或未知文件。
+cp "$SOURCE_OUT/install-offline.sh" "$OUT/install-offline.sh"
 cp "$ROOT/scripts/offline-smoke.py" "$OUT/offline-smoke.py"
-chmod 755 "$OUT/offline-smoke.py"
+cp "$ROOT/scripts/db-init/01-extensions.sql" "$OUT/scripts/db-init/01-extensions.sql"
+chmod 755 "$OUT/install-offline.sh" "$OUT/offline-smoke.py"
 {
   for svc in backend-java backend-python crdt-service frontend; do
     printf '%s\n' "$REGISTRY/dbcool-$svc:$VERSION"
@@ -143,10 +173,19 @@ chmod 755 "$OUT/offline-smoke.py"
   printf '%s\n' "${BASE_IMAGES[@]}"
 } > "$OUT/image-tags.txt"
 
-# 6) 校验和
-(cd "$OUT" && sha256sum images.tar docker-compose.offline.yml .env.example install-offline.sh offline-smoke.py image-tags.txt > SHA256SUMS)
+# 6) 校验和覆盖全部负载文件（清单自身除外），包括 PostgreSQL initdb SQL。
+(cd "$OUT" && sha256sum images.tar docker-compose.offline.yml .env.example \
+  install-offline.sh offline-smoke.py image-tags.txt scripts/db-init/01-extensions.sql > SHA256SUMS)
 echo "✅ SHA256SUMS 生成"
 
-# 6) 打包
-tar -czf "$DIST/dbcool-offline-$VERSION.tar.gz" -C "$ROOT/packaging" offline
+# 7) 显式白名单打包，禁止递归收纳 staging 外的 certs/、私钥或未知文件。
+tar -czf "$DIST/dbcool-offline-$VERSION.tar.gz" -C "$STAGING" \
+  offline/docker-compose.offline.yml \
+  offline/.env.example \
+  offline/install-offline.sh \
+  offline/offline-smoke.py \
+  offline/image-tags.txt \
+  offline/SHA256SUMS \
+  offline/images.tar \
+  offline/scripts/db-init/01-extensions.sql
 echo "✅ 打包完成：$DIST/dbcool-offline-$VERSION.tar.gz（$(du -h "$DIST/dbcool-offline-$VERSION.tar.gz" | cut -f1)）"

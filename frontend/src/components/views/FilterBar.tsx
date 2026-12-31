@@ -63,7 +63,7 @@ export function FilterBar({
             key={i}
             style={{
               padding: '4px 8px',
-              background: 'var(--color-text-primary)',
+              background: 'var(--color-surface)',
               border: '1px solid var(--color-border-medium)',
               borderRadius: 4,
               fontSize: 12,
@@ -75,7 +75,7 @@ export function FilterBar({
             <strong>{field?.label ?? f.field}</strong>
             <span style={{ color: 'var(--color-text-disabled)' }}>{opText}</span>
             {f.op !== 'empty' && f.op !== 'notEmpty' && (
-              <span style={{ color: 'var(--color-bg-secondary)' }}>{String(f.value ?? '')}</span>
+              <span style={{ color: 'var(--color-text-secondary)' }}>{String(f.value ?? '')}</span>
             )}
             <button
               onClick={() => remove(i)}
@@ -148,7 +148,7 @@ export function FilterBar({
           style={{
             padding: '4px 8px',
             fontSize: 12,
-            background: 'var(--color-text-primary)',
+            background: 'var(--color-surface)',
             border: '1px dashed var(--color-text-muted)',
             borderRadius: 4,
             cursor: 'pointer',

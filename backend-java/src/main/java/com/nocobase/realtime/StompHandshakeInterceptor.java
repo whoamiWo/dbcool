@@ -1,6 +1,8 @@
 package com.nocobase.realtime;
 
 import com.nocobase.auth.JwtService;
+import com.nocobase.auth.PasswordSecurityService;
+import com.nocobase.auth.UserStatusService;
 import com.nocobase.tenant.TenantContext;
 import io.jsonwebtoken.Claims;
 import java.util.Map;
@@ -35,9 +37,18 @@ public class StompHandshakeInterceptor implements HandshakeInterceptor {
     private static final Logger log = LoggerFactory.getLogger(StompHandshakeInterceptor.class);
 
     private final JwtService jwtService;
+    private final UserStatusService userStatusService;
+    private final PasswordSecurityService passwordSecurityService;
 
     public StompHandshakeInterceptor(JwtService jwtService) {
+        this(jwtService, null, null);
+    }
+
+    public StompHandshakeInterceptor(JwtService jwtService, UserStatusService userStatusService,
+                                     PasswordSecurityService passwordSecurityService) {
         this.jwtService = jwtService;
+        this.userStatusService = userStatusService;
+        this.passwordSecurityService = passwordSecurityService;
     }
 
     @Override
@@ -59,11 +70,23 @@ public class StompHandshakeInterceptor implements HandshakeInterceptor {
             }
 
             UUID userId = UUID.fromString(claims.getSubject());
+            if (userStatusService != null && !userStatusService.isActive(userId)) {
+                response.setStatusCode(HttpStatus.UNAUTHORIZED);
+                return false;
+            }
             String username = claims.get("username", String.class);
             String tenantId = claims.get("tid", String.class);
             if (tenantId == null || tenantId.isBlank()) {
                 // 老 token 无 tid 声明:回落默认租户,与 JwtAuthFilter 行为保持一致
                 tenantId = TenantContext.DEFAULT_TENANT;
+            }
+            if (passwordSecurityService != null) {
+                PasswordSecurityService.SessionCheck session =
+                        passwordSecurityService.checkSession(userId, tenantId, claims.getIssuedAt());
+                if (!session.valid() || session.mustChangePassword()) {
+                    response.setStatusCode(HttpStatus.UNAUTHORIZED);
+                    return false;
+                }
             }
             attributes.put(StompPrincipal.KEY, new StompPrincipal(userId, username, tenantId));
             TenantContext.set(tenantId);

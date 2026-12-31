@@ -108,7 +108,7 @@ export function FormRuntimePage() {
       <div
         style={{
           padding: isMobile ? 16 : 24,
-          background: 'var(--color-text-primary)',
+          background: 'var(--color-surface)',
           borderRadius: 8,
           boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
         }}

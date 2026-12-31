@@ -214,7 +214,7 @@ test.describe('WorkflowDesigner E2E', () => {
 
     // 先导航到 login 让 page 有 baseURL(about:blank 下 fetch 报 "not a valid URL")
     await page.goto('/login');
-    await expect(page.locator('h1')).toContainText('NocoBase');
+    await expect(page.locator('h1')).toContainText('DBCool');
 
     // 通过 page.evaluate 触发 fetch DELETE(模拟前端发起 DELETE 调用)
     const result = await page.evaluate(async (id) => {

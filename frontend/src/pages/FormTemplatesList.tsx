@@ -83,7 +83,7 @@ export function FormTemplatesListPage() {
       </div>
 
       {showCreate && (
-        <div style={{ padding: 16, background: 'var(--color-text-primary)', borderRadius: 8, marginTop: 16 }}>
+        <div style={{ padding: 16, background: 'var(--color-surface)', borderRadius: 8, marginTop: 16 }}>
           <div style={{ marginBottom: 8 }}>
             <label>{t('formTemplates.title')}</label>
             <input
@@ -106,7 +106,7 @@ export function FormTemplatesListPage() {
             <button
               onClick={() => createMutation.mutate({ title, collectionName: selectedCollection })}
               disabled={!title || !selectedCollection || createMutation.isPending}
-              style={{ padding: '8px 16px', background: 'var(--color-success)', color: 'var(--color-text-primary)', border: 'none', borderRadius: 4 }}
+              style={{ padding: '8px 16px', background: 'var(--color-success)', color: '#ffffff', border: 'none', borderRadius: 4 }}
             >
               {createMutation.isPending ? t('common.loading') : t('formTemplates.create')}
             </button>
@@ -166,7 +166,7 @@ export function FormTemplatesListPage() {
                     <button
                       onClick={() => deleteMutation.mutate(tpl.id)}
                       disabled={deleteMutation.isPending && deleteMutation.variables === tpl.id}
-                      style={{ padding: '4px 8px', background: 'var(--color-error)', color: 'var(--color-text-primary)', border: 'none', borderRadius: 4, cursor: 'pointer' }}
+                      style={{ padding: '4px 8px', background: 'var(--color-error)', color: '#ffffff', border: 'none', borderRadius: 4, cursor: 'pointer' }}
                     >
                       {t('formTemplates.delete')}
                     </button>

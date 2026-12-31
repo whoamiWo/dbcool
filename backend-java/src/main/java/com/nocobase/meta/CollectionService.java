@@ -46,6 +46,8 @@ public class CollectionService {
     /** T1: ACL 播种依赖。 */
     private final RoleRepository roleRepository;
     private final AclPolicyRepository aclPolicyRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.nocobase.acl.AclRowPolicyRepository rowPolicyRepository;
     /**
      * PHASE125:记录版本留痕服务。
      *
@@ -124,7 +126,7 @@ public class CollectionService {
 
         // T1: 创建成功后为 admin 角色播种 ACL 策略 (READ/CREATE/UPDATE/DELETE)
         seedAdminAclForCollection(name, tenantId);
-
+        // 普通角色权限必须由管理员显式授予；自动放权会绕过既有 ACL 管理流程。
         return saved;
     }
 
@@ -783,13 +785,41 @@ public class CollectionService {
      */
     public List<Map<String, Object>> listRecordsAfter(String collectionName, String tenantId,
                                                        String afterId, int limit) {
+        return listRecordsAfter(collectionName, tenantId, afterId, limit, null, java.util.List.of());
+    }
+
+    /** 与列表相同的数据范围下推，按 id 游标遍历（供搜索索引重建使用）。 */
+    public List<Map<String, Object>> listRecordsAfter(String collectionName, String tenantId,
+                                                       String afterId, int limit,
+                                                       String dataScopeWhere, java.util.List<Object> dataScopeParams) {
         CollectionMetaEntity meta = get(collectionName);
         if (!meta.getTenantId().equals(tenantId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无权访问该 collection");
         }
-        return tableManager.listRecordsAfter(collectionName, afterId, limit).stream()
+        return tableManager.listRecordsAfter(collectionName, afterId, limit, dataScopeWhere, dataScopeParams).stream()
                 .map(this::unwrapRecord)
                 .toList();
+    }
+
+    /** 业务列表游标扫描：按 created_at DESC, id ASC 稳定推进，返回派生字段与关联展开后的记录。 */
+    public List<Map<String, Object>> listRecordsPageAfter(String collectionName, String tenantId,
+                                                           String cursor, int limit,
+                                                           String dataScopeWhere, java.util.List<Object> dataScopeParams) {
+        CollectionMetaEntity meta = get(collectionName);
+        if (!meta.getTenantId().equals(tenantId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无权访问该 collection");
+        }
+        List<FieldDef> fields = parseFields(meta);
+        List<Map<String, Object>> records = tableManager.listRecordsByCreatedCursor(
+                        collectionName, cursor, limit, dataScopeWhere, dataScopeParams).stream()
+                .map(this::unwrapRecord)
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        records.forEach(r -> {
+            applyFormulas(fields, r);
+            applyRollupAndLookup(fields, r, tenantId);
+            relationResolver.expandRelations(fields, r, tenantId);
+        });
+        return records;
     }
 
     /** R4：批量按 id 取记录（搜索 ACL 判定，避免逐条回表）。 */
@@ -1464,4 +1494,5 @@ public boolean updateRecord(String collectionName, String id,
     }
 
     public record BatchUpdateItem(String id, Map<String, Object> data) {}
+
 }

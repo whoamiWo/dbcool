@@ -18,6 +18,9 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 public class RedisStompBridgeConfig {
 
     @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            prefix = "app.websocket.redis-bridge", name = "enabled",
+            havingValue = "true", matchIfMissing = true)
     public RedisMessageListenerContainer stompBridgeListenerContainer(
             RedisConnectionFactory connectionFactory,
             RedisStompBridge bridge

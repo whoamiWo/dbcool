@@ -1,7 +1,7 @@
 {
   "app": {
-    "title": "NocoBase",
-    "description": "Visual Low-Code Platform"
+    "title": "DBCool",
+    "description": "Low-Code Business Platform"
   },
   "login": {
     "title": "Login",
@@ -15,7 +15,7 @@
     "forgot": "Forgot password?",
     "dingtalk": "DingTalk QR Login",
     "resetHint": "Please contact administrator to reset password",
-    "scaffoldHint": "Week 3 scaffold: any non-empty credentials work",
+    "scaffoldHint": "Sign in with your account credentials",
     "successHint": "Login successful, redirecting...",
     "networkError": "Login failed, please check network",
     "validation": {
@@ -26,12 +26,12 @@
     "passwordRequired": "Please enter password"
   },
   "nav": {
-    "home": "Home",
+    "home": "Workbench",
     "project": "Project",
     "im": "IM",
     "settings": "Settings",
     "profile": "Profile",
-    "tables": "Data Model",
+    "tables": "Tables",
     "formTemplates": "Form Templates",
     "wiki": "Wiki",
     "projects": "Projects",
@@ -1626,7 +1626,7 @@
     "submitting": "Submitting…",
     "submitSuccess": "Submitted! Thanks for filling",
     "submitFailed": "Submit failed",
-    "poweredBy": "Powered by NocoBase",
+    "poweredBy": "Powered by DBCool",
     "shareBtn": "Share",
     "shareDialogTitle": "Public Share Link",
     "shareRegenerate": "Regenerate Link",

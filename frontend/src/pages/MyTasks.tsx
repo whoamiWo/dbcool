@@ -58,7 +58,7 @@ export function MyTasksPage() {
   return (
     <div style={{ padding: 16 }}>
       <h2>📋 {t('myTasks.title')}</h2>
-      <p style={{ color: 'var(--color-bg-elevated)' }}>
+      <p style={{ color: 'var(--color-text-muted)' }}>
         {t('myTasks.pendingCount', { count: pending.length })}
       </p>
 
@@ -84,7 +84,7 @@ function TaskTable({ tasks, showActions, act, t }: {
     // 表格包一层可横向滚动的容器：移动端下表格保持可读宽度并在容器内滚动，
     // 而不是把整个页面撑出横向滚动条（红线：页面级不得横向滚动）。
     <div className="table-scroll">
-    <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-text-primary)', borderRadius: 8 }}>
+    <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--color-surface)', borderRadius: 8 }}>
       <thead>
         <tr style={{ background: 'var(--color-bg-secondary)' }}>
           <th style={th}>{t('myTasks.workflow')}</th>
@@ -125,13 +125,13 @@ function TaskTable({ tasks, showActions, act, t }: {
                     onClick={() => act.mutate({ id: task.id, op: 'approve' })}
                     disabled={act.isPending}
                     style={{ marginRight: 4, padding: '4px 10px', background: 'var(--color-success)',
-                             color: 'var(--color-text-primary)', border: 'none', borderRadius: 4, cursor: 'pointer' }}
+                             color: '#ffffff', border: 'none', borderRadius: 4, cursor: 'pointer' }}
                   >{t('myTasks.approve')}</button>
                   <button
                     onClick={() => act.mutate({ id: task.id, op: 'reject' })}
                     disabled={act.isPending}
                     style={{ padding: '4px 10px', background: 'var(--color-error)',
-                             color: 'var(--color-text-primary)', border: 'none', borderRadius: 4, cursor: 'pointer' }}
+                             color: '#ffffff', border: 'none', borderRadius: 4, cursor: 'pointer' }}
                   >{t('myTasks.reject')}</button>
                 </td>
               )}
@@ -144,5 +144,5 @@ function TaskTable({ tasks, showActions, act, t }: {
   );
 }
 
-const th = { padding: 8, textAlign: 'left', fontSize: 13, color: 'var(--color-bg-elevated)' } as const;
+const th = { padding: 8, textAlign: 'left', fontSize: 13, color: 'var(--color-text-muted)' } as const;
 const td = { padding: 8, fontSize: 13 } as const;

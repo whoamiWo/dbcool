@@ -163,7 +163,7 @@ export function ViewDesignerPage() {
       <div
         style={{
           padding: isMobile ? 12 : 16,
-          background: 'var(--color-text-primary)',
+          background: 'var(--color-surface)',
           borderRadius: 8,
           boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
           maxWidth: isMobile ? '100%' : 600,
@@ -234,7 +234,7 @@ export function ViewDesignerPage() {
           <DetailFieldEditor fields={fields} selected={detailFields} onChange={setDetailFields} />
         )}
 
-        <div style={{ padding: 8, background: 'var(--color-text-primary)', borderRadius: 4, fontSize: 12, color: 'var(--color-text-disabled)' }}>
+        <div style={{ padding: 8, background: 'var(--color-surface)', borderRadius: 4, fontSize: 12, color: 'var(--color-text-disabled)' }}>
           💡 {t('runHint')}
         </div>
 

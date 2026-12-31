@@ -4,6 +4,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -19,4 +22,21 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
     Optional<UserEntity> findByIdAndTenantId(UUID id, String tenantId);
     /** PHASE95: 数据库层按租户过滤，取代 listAll 全表扫描后内存过滤。 */
     List<UserEntity> findByTenantIdOrderByCreatedAtDesc(String tenantId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE UserEntity u
+               SET u.failedLoginAttempts = CASE WHEN u.failedLoginAttempts >= :maxAttempts - 1
+                                                THEN 0 ELSE u.failedLoginAttempts + 1 END,
+                   u.lockedUntil = CASE WHEN u.failedLoginAttempts >= :maxAttempts - 1
+                                        THEN :lockedUntil ELSE u.lockedUntil END
+             WHERE u.id = :userId
+            """)
+    int recordLoginFailure(@Param("userId") UUID userId,
+                           @Param("maxAttempts") int maxAttempts,
+                           @Param("lockedUntil") java.time.Instant lockedUntil);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE UserEntity u SET u.failedLoginAttempts = 0, u.lockedUntil = NULL WHERE u.id = :userId")
+    int resetLoginFailures(@Param("userId") UUID userId);
 }

@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -147,7 +148,7 @@ public class CollectionController {
     //  Collection CRUD
     // ============================================================
 
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping
     public ResponseEntity<Map<String, Object>> create(
             @RequestBody @Valid CreateCollectionRequest request,
@@ -169,7 +170,7 @@ public class CollectionController {
      * <p>流程: 解析 schema → 校验字段 → 检测重名冲突 → 建表 + 写入 meta。
      * 任一步失败整体回滚(service.create 带 @Transactional)。
      */
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/import-schema")
     public ResponseEntity<Map<String, Object>> importFromSchema(
             @RequestBody @Valid ImportSchemaRequest request,
@@ -217,7 +218,7 @@ public class CollectionController {
         return Map.of("code", 0, "message", "success", "data", dto);
     }
 
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasRole('ADMIN')")
     @PatchMapping("/{name}")
     public Map<String, Object> update(
             @PathVariable String name,
@@ -228,7 +229,7 @@ public class CollectionController {
         return Map.of("code", 0, "message", "success", "data", toDto(meta));
     }
 
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{name}")
     public Map<String, Object> delete(
             @PathVariable String name,
@@ -244,7 +245,7 @@ public class CollectionController {
     //  Fields 管理(US-005 修改表)
     // ============================================================
 
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/{name}/fields")
     public ResponseEntity<Map<String, Object>> addField(
             @PathVariable String name,
@@ -255,7 +256,7 @@ public class CollectionController {
         return buildMutationResponse("add_field", field.name(), jobId);
     }
 
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{name}/fields/{fieldName}")
     public ResponseEntity<Map<String, Object>> removeField(
             @PathVariable String name,
@@ -266,7 +267,7 @@ public class CollectionController {
         return buildMutationResponse("drop_field", fieldName, jobId);
     }
 
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/{name}/fields/{fieldName}")
     public ResponseEntity<Map<String, Object>> renameField(
             @PathVariable String name,
@@ -518,6 +519,201 @@ public class CollectionController {
                 "data", records,
                 "dataScopeFiltered", needsWiderWindow
         );
+    }
+
+    /** 企业列表页服务端分页 + 关键字检索（权限、数据范围、行策略与字段裁剪口径完全一致）。 */
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping("/{name}/records/page")
+    public Map<String, Object> listRecordsPage(
+            @PathVariable String name,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String filter,
+            @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        aclEnforcer.assertCan(user.userId(), user.tenantId(), name,
+                com.nocobase.auth.AclPolicyEntity.Action.READ);
+        List<com.nocobase.meta.CollectionService.FilterRule> filters = parseFilters(filter);
+        com.nocobase.auth.AclEnforcer.DataScopePlan scopePlan =
+                aclEnforcer.resolveDataScopePlan(user.userId(), user.tenantId(), "created_by");
+
+        List<FieldDef> fields = service.parseFields(service.get(name, user.tenantId()));
+        // 注意：AclEnforcer.filterReadableFields 历史命名有误导，实际返回 hidden（不可读）字段集合，null 表示全部可读。
+        Set<String> hiddenFields = aclEnforcer.filterReadableFields(user.userId(), user.tenantId(), name);
+        Set<String> readableFields = new java.util.HashSet<>();
+        Set<String> searchable = new java.util.HashSet<>();
+        Map<String, String> fieldTypes = new java.util.HashMap<>();
+        fieldTypes.put("created_at", "datetime");
+        fieldTypes.put("updated_at", "datetime");
+        for (FieldDef field : fields) {
+            if (hiddenFields == null || !hiddenFields.contains(field.name())) {
+                readableFields.add(field.name());
+                fieldTypes.put(field.name(), field.type());
+            }
+        }
+        readableFields.addAll(Set.of("id", "created_by", "updated_by", "created_at", "updated_at"));
+        searchable.addAll(readableFields);
+        for (String ruleField : filters.stream().map(CollectionService.FilterRule::field).distinct().toList()) {
+            if (!readableFields.contains(ruleField)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "筛选字段不存在或不可读: " + ruleField);
+            }
+        }
+        String needle = keyword == null ? "" : keyword.trim().toLowerCase(java.util.Locale.ROOT);
+        if (needle.length() > 200) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "关键字最长 200 个字符");
+        }
+        Comparator<Map<String, Object>> comparator = recordComparator(sort, readableFields, fieldTypes);
+        int safeSize = Math.max(1, Math.min(pageSize, 200));
+        int safePage = Math.max(1, page);
+        int skipped;
+        try {
+            skipped = Math.multiplyExact(safePage - 1, safeSize);
+        } catch (ArithmeticException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "页码超出范围");
+        }
+        List<Map<String, Object>> visible = new ArrayList<>();
+        String cursor = null;
+        while (true) {
+            List<Map<String, Object>> batch = service.listRecordsPageAfter(name, user.tenantId(), cursor, 500,
+                    scopePlan.predicate() == null ? null : scopePlan.predicate().sql(),
+                    scopePlan.predicate() == null ? List.of() : scopePlan.predicate().params());
+            if (batch.isEmpty()) break;
+            Map<String, Object> last = batch.get(batch.size() - 1);
+            cursor = last.get("created_at") + "|" + last.get("id");
+            for (CollectionService.FilterRule rule : filters) {
+                batch = batch.stream().filter(r -> service.matchFilter(r.get(rule.field()), rule)).toList();
+            }
+            if (!needle.isEmpty()) {
+                batch = batch.stream().filter(r -> matchesKeyword(r, searchable, needle)).toList();
+            }
+            if (scopePlan.customFallback()) {
+                batch = aclEnforcer.filterRecordsByDataScope(user.userId(), user.tenantId(), name, batch);
+            }
+            batch = rowAclService.filterReadable(user.tenantId(), name, batch, rowAclPrincipal(user));
+            visible.addAll(batch);
+        }
+        visible.sort(comparator);
+        int from = Math.min(skipped, visible.size());
+        int to = Math.min(from + safeSize, visible.size());
+        List<Map<String, Object>> pageItems = visible.subList(from, to).stream()
+                .map(r -> aclEnforcer.filterRecord(user.userId(), user.tenantId(), name, r)).toList();
+        boolean hasNext = visible.size() > skipped + safeSize;
+        return Map.of("code", 0, "message", "success", "data", pageItems,
+                "total", visible.size(), "hasNext", hasNext, "page", safePage, "pageSize", safeSize);
+    }
+
+    private static boolean matchesKeyword(Map<String, Object> record, Set<String> fields, String needle) {
+        for (String field : fields) {
+            Object value = record.get(field);
+            if (value != null && String.valueOf(value).toLowerCase(java.util.Locale.ROOT).contains(needle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Comparator<Map<String, Object>> recordComparator(
+            String sort, Set<String> fields, Map<String, String> fieldTypes) {
+        Comparator<Map<String, Object>> result = null;
+        if (sort != null && !sort.isBlank()) {
+            for (String token : sort.split(",")) {
+                String name = token.trim();
+                boolean descending = name.startsWith("-");
+                if (descending || name.startsWith("+")) name = name.substring(1);
+                if (!name.matches("[a-zA-Z_][a-zA-Z0-9_]*")) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "排序字段非法");
+                }
+                if (!fields.contains(name)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "排序字段不存在: " + name);
+                }
+                String sortField = name;
+                String type = fieldTypes.getOrDefault(sortField, "text");
+                Comparator<Object> valueOrder = valueComparator(type);
+                Comparator<Map<String, Object>> next = (a, b) -> compareNullable(
+                        a.get(sortField), b.get(sortField), valueOrder);
+                if (descending) next = next.reversed();
+                result = result == null ? next : result.thenComparing(next);
+            }
+        }
+        Comparator<Map<String, Object>> cursorOrder = Comparator.comparing(
+                (Map<String, Object> r) -> timestampMillis(r.get("created_at")),
+                Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(r -> String.valueOf(r.getOrDefault("id", "")));
+        return result == null ? cursorOrder : result.thenComparing(cursorOrder);
+    }
+
+    private static int compareNullable(Object a, Object b, Comparator<Object> valueOrder) {
+        if (a == null && b == null) return 0;
+        if (a == null) return 1;
+        if (b == null) return -1;
+        int cmp = valueOrder.compare(a, b);
+        return cmp != 0 ? cmp : String.valueOf(a).compareTo(String.valueOf(b));
+    }
+
+    private static Comparator<Object> valueComparator(String type) {
+        return (a, b) -> {
+            if (isNumericType(type)) {
+                java.math.BigDecimal na = toBigDecimal(a);
+                java.math.BigDecimal nb = toBigDecimal(b);
+                if (na != null && nb != null) return na.compareTo(nb);
+            } else if (isTemporalType(type)) {
+                Long ta = timestampMillis(a);
+                Long tb = timestampMillis(b);
+                if (ta != null && tb != null) return Long.compare(ta, tb);
+            } else if (a instanceof Boolean ba && b instanceof Boolean bb) {
+                return Boolean.compare(ba, bb);
+            }
+            return String.valueOf(a).compareToIgnoreCase(String.valueOf(b));
+        };
+    }
+
+    private static boolean isNumericType(String type) {
+        return Set.of("number", "currency", "percent", "duration", "rating", "autonumber").contains(type);
+    }
+
+    private static boolean isTemporalType(String type) {
+        return Set.of("date", "datetime", "createdTime", "lastModifiedTime").contains(type);
+    }
+
+    private static java.math.BigDecimal toBigDecimal(Object value) {
+        if (value instanceof Number n) return new java.math.BigDecimal(n.toString());
+        try {
+            return new java.math.BigDecimal(String.valueOf(value).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static Long timestampMillis(Object value) {
+        if (value == null) return null;
+        if (value instanceof java.time.Instant instant) return instant.toEpochMilli();
+        if (value instanceof java.time.OffsetDateTime odt) return odt.toInstant().toEpochMilli();
+        if (value instanceof java.time.ZonedDateTime zdt) return zdt.toInstant().toEpochMilli();
+        if (value instanceof java.time.LocalDateTime ldt) {
+            return ldt.toInstant(java.time.ZoneOffset.UTC).toEpochMilli();
+        }
+        if (value instanceof java.time.LocalDate ld) {
+            return ld.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli();
+        }
+        if (value instanceof java.util.Date date) return date.getTime();
+        if (value instanceof Number n) return n.longValue();
+        String text = String.valueOf(value).trim();
+        if (text.isEmpty() || "null".equals(text)) return null;
+        try {
+            return java.time.Instant.parse(text).toEpochMilli();
+        } catch (java.time.format.DateTimeParseException ignored) {
+            try {
+                return java.time.OffsetDateTime.parse(text).toInstant().toEpochMilli();
+            } catch (java.time.format.DateTimeParseException ignored2) {
+                try {
+                    return java.time.LocalDate.parse(text).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli();
+                } catch (java.time.format.DateTimeParseException ignored3) {
+                    return null;
+                }
+            }
+        }
     }
 
     /**
@@ -887,24 +1083,32 @@ public class CollectionController {
             // 导出的 CSV 只剩一个空表头，用户完全看不出哪里错了。改为记 WARN。
             log.warn("[CSV 导出] 表头解析失败，导出将只有空表头：collection={}, err={}", name, e.getMessage());
         }
-        StringBuilder csv = new StringBuilder();
-        csv.append(String.join(",", headers)).append("\n");
+        // 中文表头（Excel 友好）+ UTF-8 BOM 防中文乱码 + 公式注入防护
+        Map<String, String> labelMap = new java.util.HashMap<>();
+        for (FieldDef f : service.parseFields(meta)) labelMap.put(f.name(), f.label() != null ? f.label() : f.name());
+        StringBuilder csv = new StringBuilder("\uFEFF");
+        List<String> headerLabels = new java.util.ArrayList<>();
+        for (String h : headers) headerLabels.add(labelMap.getOrDefault(h, h));
+        csv.append(String.join(",", headerLabels.stream().map(h -> escapeCsv(safeCsvCell(h))).toList())).append("\n");
         for (Map<String, Object> r : records) {
             List<String> row = new java.util.ArrayList<>();
             for (String h : headers) {
                 Object v = r.get(h);
-                row.add(escapeCsv(v == null ? "" : v.toString()));
+                row.add(escapeCsv(safeCsvCell(v == null ? "" : v.toString())));
             }
             csv.append(String.join(",", row)).append("\n");
         }
         String filename = name + "_" + java.time.LocalDate.now() + ".csv";
+        String encodedFilename = java.net.URLEncoder.encode(labelOrName(meta) + "_" + java.time.LocalDate.now() + ".csv",
+                java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
         String filterInfo = "limit=" + limit;
         auditService.log(user.tenantId(), user.userId().toString(), user.username(),
                 "collection.export_csv", "collection", name,
                 Map.of("collection_name", name, "exported_rows", records.size(),
                         "filter", filterInfo));
         ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
-                .header("Content-Disposition", "attachment; filename=\"" + filename + "\"");
+                .header("Content-Disposition", "attachment; filename=\"" + filename + "\"; filename*=UTF-8''" + encodedFilename)
+                .contentType(new org.springframework.http.MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8));
         if (!exportScope.isAll()) builder.header("X-Data-Scope-Filtered", "true");
         return builder.body(csv.toString());
     }
@@ -1006,7 +1210,7 @@ public class CollectionController {
         return builder.body(data);
     }
 
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping(value = "/{name}/import", consumes = "multipart/form-data")
     public Map<String, Object> importCsv(
             @PathVariable String name,
@@ -1027,7 +1231,24 @@ public class CollectionController {
             if (headerLine == null || headerLine.isBlank()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "CSV 表头为空");
             }
-            String[] headers = headerLine.split(",");
+            if (headerLine.startsWith("\uFEFF")) headerLine = headerLine.substring(1);
+            String[] rawHeaders = parseCsvLine(headerLine);
+            // 支持导出文件的中文 label 表头再导入：label -> fieldName
+            java.util.Map<String, String> labelToName = new java.util.HashMap<>();
+            for (FieldDef fd : fieldsOf(name)) {
+                if (fd.label() != null) labelToName.put(fd.label(), fd.name());
+            }
+            String[] headers = new String[rawHeaders.length];
+            for (int i = 0; i < rawHeaders.length; i++) {
+                String h = rawHeaders[i].trim();
+                headers[i] = labelToName.getOrDefault(h, h);
+            }
+            // 校验整批导入字段的写权限（一次校验，避免逐行绕过）
+            java.util.Set<String> importFields = new java.util.HashSet<>();
+            for (String h : headers) importFields.add(h);
+            aclEnforcer.assertCanWriteFields(user.userId(), user.tenantId(), name,
+                    importFields.stream().collect(java.util.stream.Collectors.toMap(k -> k, k -> "")),
+                    com.nocobase.auth.AclPolicyEntity.Action.CREATE);
             String line;
             int rowNum = 1; // 表头是 1
             while ((line = br.readLine()) != null) {
@@ -1041,7 +1262,10 @@ public class CollectionController {
                         String v = values[i].trim();
                         if (!v.isEmpty()) data.put(headers[i].trim(), v);
                     }
-                    service.insertRecord(name, data, user.tenantId(), user.userId());
+                    if (data.containsKey("status") && !data.containsKey("id")) {
+                        // 保持导入原样字段
+                    }
+                    UUID insertedId = service.insertRecord(name, data, user.tenantId(), user.userId());
                     success++;
                 } catch (Exception e) {
                     failed.add(Map.of("row", rowNum, "error", e.getMessage() == null ? e.toString() : e.getMessage()));
@@ -1050,6 +1274,9 @@ public class CollectionController {
         } catch (java.io.IOException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "解析失败: " + e.getMessage());
         }
+        auditService.log(user.tenantId(), user.userId().toString(), user.username(),
+                "collection.import_csv", "collection", name,
+                Map.of("collection_name", name, "total", total, "success", success, "failed", failed.size()));
         return Map.of(
                 "code", 0, "message", "imported",
                 "data", Map.of(
@@ -1190,4 +1417,17 @@ public class CollectionController {
     public record AggSpecItem(String field, String agg) {}
 
     public record FilterRuleItem(String field, String op, Object value) {}
+
+    private String labelOrName(CollectionMetaEntity meta) {
+        return meta.getTitle() != null && !meta.getTitle().isBlank() ? meta.getTitle() : meta.getName();
+    }
+
+    private String safeCsvCell(String v) {
+        if (v == null || v.isEmpty()) return "";
+        String candidate = v.replaceFirst("^[\\u0000-\\u0020]+", "");
+        if (!candidate.isEmpty() && "=+-@".indexOf(candidate.charAt(0)) >= 0) {
+            return "'" + v;
+        }
+        return v;
+    }
 }

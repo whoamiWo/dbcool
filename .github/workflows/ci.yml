@@ -690,6 +690,29 @@ jobs:
           npx playwright install --with-deps chromium
           npx playwright install firefox
 
+      - name: Initialize admin password (V86 强制首登改密初始化)
+        run: |
+          python3 - <<'EOF'
+          import json, os, urllib.request
+          base = "http://localhost:8080"
+          new_pw = os.environ["E2E_ADMIN_PASSWORD"]
+          def call(path, body, token=None):
+              headers = {"Content-Type": "application/json"}
+              if token:
+                  headers["Authorization"] = f"Bearer {token}"
+              req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers=headers, method="POST")
+              with urllib.request.urlopen(req, timeout=10) as r:
+                  return json.loads(r.read())
+          login = call("/api/auth/login", {"username": "admin", "password": "admin123"})["data"]
+          if login["user"].get("must_change_password"):
+              call("/api/auth/password", {"oldPassword": "admin123", "newPassword": new_pw}, login["access_token"])
+              print("admin initial password changed for CI")
+          else:
+              print("admin password already initialized")
+          EOF
+        env:
+          E2E_ADMIN_PASSWORD: CiRoot2026xyz
+
       - name: Build frontend
         working-directory: frontend
         run: npm run build
@@ -697,6 +720,8 @@ jobs:
       - name: Run E2E tests
         working-directory: frontend
         run: npx playwright test
+        env:
+          E2E_ADMIN_PASSWORD: CiRoot2026xyz
 
       - name: Upload Playwright report
         if: always()
@@ -925,6 +950,7 @@ jobs:
       # password_hash 时认证失败 → "Could not get valid admin hash"（自 707925c 起一直红）。
       PGPASSWORD: dev_password
       PGDATABASE: nocobase
+      CI_ADMIN_PASSWORD: CiRoot2026xyz
     runs-on: ubuntu-latest
     needs: [java-test]
     services:
@@ -1061,6 +1087,29 @@ jobs:
           echo "Python failed to start"
           cat /tmp/python.log
           exit 1
+
+      # V86 起初始口令 admin123 强制首登改密。CI 一次性空库显式通过真实改密接口完成初始化
+      # （不直接改库绕过密码策略），后续脚本统一用 CI_ADMIN_PASSWORD 登录。
+      - name: Initialize admin password (V86 强制首登改密初始化)
+        run: |
+          python3 - <<'EOF'
+          import json, os, urllib.request
+          base = "http://localhost:8080"
+          new_pw = os.environ["CI_ADMIN_PASSWORD"]
+          def call(path, body, token=None):
+              headers = {"Content-Type": "application/json"}
+              if token:
+                  headers["Authorization"] = f"Bearer {token}"
+              req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers=headers, method="POST")
+              with urllib.request.urlopen(req, timeout=10) as r:
+                  return json.loads(r.read())
+          login = call("/api/auth/login", {"username": "admin", "password": "admin123"})["data"]
+          if login["user"].get("must_change_password"):
+              call("/api/auth/password", {"oldPassword": "admin123", "newPassword": new_pw}, login["access_token"])
+              print("admin initial password changed for CI")
+          else:
+              print("admin password already initialized")
+          EOF
 
       - name: smoke (PHASE89)
         run: python3 scripts/smoke.py

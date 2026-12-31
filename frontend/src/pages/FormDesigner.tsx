@@ -261,7 +261,7 @@ export function FormDesignerPage() {
       {/* US-108: 移动端单列堆叠,平板双列,桌面三列 */}
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '200px 1fr 280px', gap: isMobile ? 8 : 16 }}>
         {/* 字段面板(可拖源) */}
-        <div style={{ padding: 12, background: 'var(--color-text-primary)', borderRadius: 8 }}>
+        <div style={{ padding: 12, background: 'var(--color-surface)', borderRadius: 8 }}>
           <h3 style={{ marginTop: 0 }}>{t('formDesigner.availableFields')}</h3>
           <p style={{ fontSize: 11, color: 'var(--color-text-disabled)', margin: '0 0 8px' }}>{t('formDesigner.dragToCanvas')}</p>
           {fields.length === 0 ? (
@@ -302,7 +302,7 @@ export function FormDesignerPage() {
 
         {/* 画布 */}
         <div role="presentation"
-          style={{ padding: 16, background: 'var(--color-text-primary)', borderRadius: 8 }}
+          style={{ padding: 16, background: 'var(--color-surface)', borderRadius: 8 }}
           onDragOver={(e) => handleDragOver(e, layout.length)}
           onDrop={(e) => handleDrop(e, 'end')}
         >
@@ -384,12 +384,12 @@ export function FormDesignerPage() {
                       >↓</button>
                       <button
                         onClick={(e) => e.stopPropagation()}
-                        style={{ padding: '2px 8px', background: 'var(--color-secondary-500)', color: 'var(--color-text-primary)', border: 'none', borderRadius: 4, opacity: 0.4 }}
+                        style={{ padding: '2px 8px', background: 'var(--color-secondary-500)', color: '#ffffff', border: 'none', borderRadius: 4, opacity: 0.4 }}
                         title={t('formDesigner.duplicate')}
                       >⧉</button>
                       <button
                         onClick={(e) => { e.stopPropagation(); removeFromLayout(item.field); }}
-                        style={{ padding: '2px 8px', background: 'var(--color-error)', color: 'var(--color-text-primary)', border: 'none', borderRadius: 4, cursor: 'pointer' }}
+                        style={{ padding: '2px 8px', background: 'var(--color-error)', color: '#ffffff', border: 'none', borderRadius: 4, cursor: 'pointer' }}
                         title={t('formDesigner.removeField')}
                       >×</button>
                     </div>
@@ -489,7 +489,7 @@ export function FormDesignerPage() {
         </div>
 
         {/* 属性面板 */}
-        <div style={{ padding: 12, background: 'var(--color-text-primary)', borderRadius: 8 }}>
+        <div style={{ padding: 12, background: 'var(--color-surface)', borderRadius: 8 }}>
           <h3 style={{ marginTop: 0 }}>{t('formDesigner.fieldProperties')}</h3>
           {!activeField ? (
             <p style={{ color: 'var(--color-text-muted)', fontSize: 12 }}>{t('formDesigner.selectFieldHint')}</p>
@@ -583,7 +583,7 @@ export function FormDesignerPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
           <h2 style={{ margin: 0 }}>{t('formDesigner.livePreview')}</h2>
           <label
-            style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 4, color: 'var(--color-bg-elevated)' }}
+            style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 4, color: 'var(--color-text-muted)' }}
           >
             <input
               type="checkbox"
@@ -593,7 +593,7 @@ export function FormDesignerPage() {
             {t('formDesigner.readOnlyMode')}
           </label>
         </div>
-        <div style={{ padding: 24, background: 'var(--color-text-primary)', borderRadius: 8 }}>
+        <div style={{ padding: 24, background: 'var(--color-surface)', borderRadius: 8 }}>
           {layout.length > 0 ? (
             <FormRuntime
               form={previewForm}

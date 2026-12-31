@@ -33,12 +33,18 @@ public class ImWebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final JwtService jwtService;
     private final SecurityConfig securityConfig;
     private final CollabDocGuard docGuard;
+    private final com.nocobase.auth.UserStatusService userStatusService;
+    private final com.nocobase.auth.PasswordSecurityService passwordSecurityService;
 
     public ImWebSocketConfig(JwtService jwtService, SecurityConfig securityConfig,
-                             CollabDocGuard docGuard) {
+                             CollabDocGuard docGuard,
+                             com.nocobase.auth.UserStatusService userStatusService,
+                             com.nocobase.auth.PasswordSecurityService passwordSecurityService) {
         this.jwtService = jwtService;
         this.securityConfig = securityConfig;
         this.docGuard = docGuard;
+        this.userStatusService = userStatusService;
+        this.passwordSecurityService = passwordSecurityService;
     }
 
     @Override
@@ -53,7 +59,7 @@ public class ImWebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registry.addEndpoint(StompDestinations.ENDPOINT)
                 // PHASE114 加固: 原为 "*" 任意源放行，现与 REST 同源白名单对齐
                 .setAllowedOriginPatterns(securityConfig.allowedOrigins().toArray(new String[0]))
-                .addInterceptors(new StompHandshakeInterceptor(jwtService))
+                .addInterceptors(new StompHandshakeInterceptor(jwtService, userStatusService, passwordSecurityService))
                 .withSockJS();
     }
 

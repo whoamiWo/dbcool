@@ -70,14 +70,6 @@ export const dingtalkApi = {
   logout: (): Promise<{ code: number; message: string; data: { loggedOut: boolean } }> =>
     client.post('/dingtalk/logout'),
 
-  /** 查询审批实例状态 */
-  getApprovalStatus: (instanceId: string): Promise<{ code: number; message: string; data: { instanceId: string; status: string } }> =>
-    client.get('/dingtalk/approval-status', { params: { instanceId } }),
-
-  /** 创建审批实例 */
-  createApproval: (body: { processCode: string; title: string; formValues: Record<string, unknown> }): Promise<{ code: number; message: string; data: { instanceId: string } }> =>
-    client.post('/dingtalk/approval', body),
-
   /** 获取用户映射列表 */
   getUserMappings: (tenantId?: string): Promise<{ code: number; message: string; data: { mappings: any[] } }> =>
     client.get('/dingtalk/user-mappings', { params: { tenantId } }),
