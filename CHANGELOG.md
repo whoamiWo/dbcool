@@ -1,3 +1,28 @@
+## v2.1.7 (2026-12-31)
+
+### 安全加固与默认拒绝 ACL（P0 修复）
+
+- **账号安全与首登强制改密**：新增 V86/V87 迁移与密码策略（复杂度、历史密码、5 次失败锁定 15 分钟），初始/重置密码强制 `must_change_password`，未改密 token 仅放行改密/登出等白名单接口；改密与管理员重置密码会更新 `password_changed_at` 并立即吊销全部旧会话。OIDC 登录支持 JIT 建户与 `OidcForwardHeadersFilter` 反代回调地址修正，修复 `SecurityConfig` `AuthenticationManager` 自委托导致的 `StackOverflowError`（回调 401）。
+- **ACL 默认拒绝与行/字段权限真实生效**：收紧 `V87__revoke_v86_default_user_grants.sql` 撤销 V86 为普通 `user` 角色批量播种的默认 ACTION/行级放权（被撤销行先归档到 `acl_v87_revoked_archive`）。普通 `user` 访问未授权集合一律 403；接入 `AclEnforcer` 实现 ACTION、FIELD（读隐藏、写拦截）与行级策略过滤；支持 `data_scope_type`（`ALL`/`SELF`/`DEPT`），明确拒绝未支持的 `CUSTOM`。
+- **管理员授权体验与接口修复**：重写 `/admin/acl`（动态集合下拉、仅暴露后端真实消费的 `ACTION`/`FIELD`、FIELD 默认 `READ`、数据范围配置）并优化用户管理权限视图；`RoleAclController` 补全字段权限默认动作与数据范围校验；修复 `UserAdminController.delete` 因事务内外键级联顺序导致的删除用户 500。
+
+### 业务协同与品牌
+
+- **审批与业务单据归属绑定**：提交审批时校验业务记录存在性与归属权限，完善审批状态流转、待办任务分配与通知联动。
+- **DBCool 品牌与浅色主题统一**：前端品牌、导航与配色统一为 DBCool，更新中英文界面文案。
+
+### 离线安装与升级交付加固
+
+- **版本与 Compose 强约束**：生产 Compose 四个应用镜像强制显式 `APP_VERSION`，移除源码 `build` 默认回退；补齐 `*_VERSION` 单服务覆盖、OIDC 环境变量与 `FRONTEND_CERT_DIR` 证书挂载，保证主 Compose、蓝绿与离线 Compose 环境键一致。
+- **升级流程与备份**：`upgrade.sh` 升级前自动执行数据库备份并校验隔离恢复，失败自动回滚上一镜像 tag；离线包固定 `SHA256SUMS` 完整性校验与版本元数据。
+- **交付文档**：新增/更新管理员手册、验收报告与升级 Runbook（含现场管理员显式授权步骤）。
+
+### 验证
+
+- PR #25 合并入 `main`（`c5a6170`），主线 `CI`、`Backend CI`（含 `mvn verify` 与 JaCoCo 门禁）、`Docs` 全部通过。
+- Java `mvn -o verify` **2935 tests**（0 failures / 0 errors，JaCoCo BUNDLE LINE **80.47%**）；前端 `vitest` **121 files / 989 passed**；Playwright E2E **260 passed**；契约 **469 × 146 零漂移**。
+- 目标机 `192.168.3.14` 已从 `2.1.6-usability7` 离线升级至含同等运行时修复的 `2.1.6-aclfix` 并实测通过（11/11 升级复验、现场管理员显式授权 29/29）；离线包在 `--network none` 零预置镜像 DinD 内通过首次安装验收。
+
 ## v2.1.6 (2026-12-10)
 
 ### 安全加固与 CI 稳定性

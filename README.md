@@ -4,9 +4,9 @@
 
 **自部署的企业协作低代码平台 —— 数据表 · 文档 Wiki · 即时通讯 · 看板 · 工作流 · AI，一套全有**
 
-**v2.1.6**（安全加固与 CI 稳定性版本，2026-12-10）
+**v2.1.7**（账号安全与 ACL 默认拒绝加固、DBCool 品牌与离线交付版本，2026-12-31）
 
-[![Version](https://img.shields.io/badge/version-2.1.6-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.1.7-blue)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 [![Tests](https://img.shields.io/badge/tests-3875%20(backend%202889%20%2F%20frontend%20986)-brightgreen)](#-质量)
 [![Backend CI](https://img.shields.io/badge/Java%20coverage-80.69%25-success)](#-质量)
@@ -43,7 +43,7 @@ DBCool 是一个 **NocoBase 风格的中文企业协作平台**，把七类工�
 ## 首次启动（Docker Compose）
 
 生产 Compose 只拉取已发布镜像，不会在缺镜像时本地构建。先复制环境模板并确认 `APP_VERSION`
-指向一个已发布的 GHCR 镜像 tag（当前示例 `2.1.6`；它与源码版本 `VERSION=2.1.6` 是不同概念）：
+指向一个已发布的 GHCR 镜像 tag（当前示例 `2.1.6`；它与源码版本 `VERSION=2.1.7` 是不同概念）：
 
 ```bash
 git clone https://github.com/whoamiWo/dbcool.git && cd dbcool
