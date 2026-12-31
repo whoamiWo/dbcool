@@ -36,12 +36,29 @@ public class SecurityConfig {
     private final GlobalRateLimitFilter globalRateLimitFilter;
     private final com.nocobase.quota.TenantQuotaFilter tenantQuotaFilter;
 
+
     /** PHASE114: 统一 CORS/WS 允许来源，读取 app.cors.allowed-origins（默认 dev 本地） */
     @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000,http://localhost}")
     private String allowedOriginsRaw;
 
-    /** PHASE10: OIDC 登录成功处理器（未启用 OIDC 时为 null，不参与装配）。 */
+    /** PHASE10: OIDC 登录成功处理器（仅 OIDC 完整配置且 discovery 成功时注册，否则为 null）。 */
     private final com.nocobase.auth.oidc.OidcLoginSuccessHandler oidcSuccessHandler;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
+            oidcClientRegistrationRepository;
+
+    private boolean isOidcReady() {
+        if (oidcSuccessHandler == null || oidcClientRegistrationRepository == null) {
+            return false;
+        }
+        try {
+            return oidcClientRegistrationRepository
+                    .findByRegistrationId(com.nocobase.auth.oidc.OidcConfig.REGISTRATION_ID) != null;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
 
     public SecurityConfig(JwtAuthFilter jwtAuthFilter, ApiKeyFilter apiKeyFilter,
                           GlobalRateLimitFilter globalRateLimitFilter,
@@ -60,11 +77,54 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
+    /**
+     * 构建 Spring Security 内部 {@link org.springframework.security.authentication.AuthenticationManager}。
+     *
+     * <p><b>切勿</b>写成 {@code return config.getAuthenticationManager()}：本项目账密登录由
+     * {@code AuthService} 直接校验，容器里没有 Spring {@code AuthenticationProvider} Bean，
+     * {@code AuthenticationConfiguration} 构建出 null 后会回退按类型查找唯一的
+     * {@code AuthenticationManager} Bean —— 即本 Bean 自身，形成代理自引用，首次认证调用即
+     * 无限自委托 {@code StackOverflowError}（OIDC 回调 /login/oauth2/code/* 实测触发 401/500）。
+     *
+     * <p>这里显式以 {@code OAuth2LoginConfigurer} 注入的 OAuth2/OIDC 登录 Provider 构造独立的
+     * {@code ProviderManager}，无 OIDC Provider 时同样安全拒绝，不引用自身。
+     */
     @Bean
     @org.springframework.context.annotation.Primary
     public org.springframework.security.authentication.AuthenticationManager authenticationManager(
-            org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration config) throws Exception {
-        return config.getAuthenticationManager();
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            org.springframework.security.oauth2.client.authentication.OAuth2LoginAuthenticationProvider oAuth2LoginAuthenticationProvider,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            org.springframework.security.oauth2.client.oidc.authentication.OidcAuthorizationCodeAuthenticationProvider oidcAuthorizationCodeAuthenticationProvider) {
+        java.util.List<org.springframework.security.authentication.AuthenticationProvider> providers =
+                new java.util.ArrayList<>();
+        if (oAuth2LoginAuthenticationProvider != null) {
+            providers.add(oAuth2LoginAuthenticationProvider);
+        }
+        if (oidcAuthorizationCodeAuthenticationProvider != null) {
+            providers.add(oidcAuthorizationCodeAuthenticationProvider);
+        }
+        if (providers.isEmpty()) {
+            // ProviderManager 禁止空列表；未启用 OIDC 时所有 Spring Security 内部认证一律拒绝
+            //（账密登录走 AuthService 自有校验，不经此 AuthenticationManager）。
+            providers.add(new org.springframework.security.authentication.AuthenticationProvider() {
+                @Override
+                public org.springframework.security.core.Authentication authenticate(
+                        org.springframework.security.core.Authentication authentication)
+                        throws org.springframework.security.core.AuthenticationException {
+                    throw new org.springframework.security.authentication.BadCredentialsException("未配置可用的认证方式");
+                }
+
+                @Override
+                public boolean supports(Class<?> authentication) {
+                    return true;
+                }
+            });
+        }
+        org.springframework.security.authentication.ProviderManager manager =
+                new org.springframework.security.authentication.ProviderManager(providers);
+        manager.setEraseCredentialsAfterAuthentication(true);
+        return manager;
     }
 
     @Bean
@@ -79,6 +139,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/refresh").permitAll()
                         // OIDC 一次性 code 本身即交换凭证；服务层校验 TTL 并原子消费。
                         .requestMatchers(HttpMethod.POST, "/api/auth/oidc/exchange").permitAll()
+                        // OIDC 可用性探测与授权码流程入口/回调（IdP 302 回调无 JWT）。
+                        .requestMatchers(HttpMethod.GET, "/api/auth/oidc/config").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/oauth2/authorization/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/login/oauth2/code/**").permitAll()
                         .requestMatchers("/api/health").permitAll()
                         .requestMatchers("/api/health/**").permitAll()
                         // 钉钉嵌入:扫码登录与服务端回调无法携带 JWT,必须匿名放行。
@@ -170,16 +234,20 @@ public class SecurityConfig {
                 // 读到 AuthenticatedUser 并注入 tenantId/userId 到日志 MDC。
                 .addFilterAfter(new MdcFilter(), JwtAuthFilter.class);
 
+
         // PHASE10: OIDC 通用 SSO —— 仅在已配置且处理器可用时启用。
-        // 未配置（app.oidc.enabled=false 或缺少 client-id）时完全不注册，
+        // 未配置（app.oidc.enabled=false 或缺少 client-id）或 discovery 失败时完全不注册，
         // 保证既有账密 / 钉钉 / 飞书登录链路不受影响。
-        if (oidcSuccessHandler != null) {
+        // 注意：切勿调用 .loginPage("/oauth2/authorization/...")——OAuth2LoginConfigurer.loginPage()
+        // 会同时覆盖 loginProcessingUrl（默认 /login/oauth2/code/*）与授权入口，导致 IdP 回调不被处理。
+        if (isOidcReady()) {
             http.oauth2Login(oauth2 -> oauth2
-                    .successHandler(oidcSuccessHandler)
-                    // 登录入口：/oauth2/authorization/{registrationId}
-                    .loginPage("/oauth2/authorization/nocobase-oidc"));
+                    .loginPage("/oauth2/authorization/nocobase-oidc")
+                    .loginProcessingUrl("/login/oauth2/code/*")
+                    .successHandler(oidcSuccessHandler));
             org.slf4j.LoggerFactory.getLogger(SecurityConfig.class)
-                    .info("[SecurityConfig] OIDC 登录已启用（授权码流程 → 一次性 code 交换本地 JWT）");
+                    .info("[SecurityConfig] OIDC 登录已启用（入口 /oauth2/authorization/nocobase-oidc，"
+                            + "回调 /login/oauth2/code/nocobase-oidc → 一次性 code 交换本地 JWT）");
         }
 
         return http.build();

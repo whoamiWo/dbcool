@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.registration.ClientRegistrations;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
@@ -37,16 +38,22 @@ public class OidcConfig {
     public ClientRegistrationRepository clientRegistrationRepository(OidcProperties props) {
         if (props.isConfigured()) {
             try {
-                // issuer-uri 自动发现：授权端点 / 令牌端点 / JWKS 均从
-                // {issuer}/.well-known/openid-configuration 推导
-                ClientRegistration registration = ClientRegistration.withRegistrationId(REGISTRATION_ID)
+                // issuer-uri 自动发现：必须用 ClientRegistrations.fromIssuerLocation 拉取
+                // {issuer}/.well-known/openid-configuration 并回填 authorizationUri / tokenUri /
+                // jwkSetUri。仅调用 ClientRegistration.Builder.issuerUri(...) 不会回填端点，
+                // 会在 build() 抛 "authorizationUri cannot be empty"。
+                String redirectUri = props.getRedirectUri() == null || props.getRedirectUri().isBlank()
+                        ? "{baseUrl}/login/oauth2/code/{registrationId}"
+                        : props.getRedirectUri().trim();
+                ClientRegistration registration = ClientRegistrations
+                        .fromIssuerLocation(props.getIssuerUri().trim())
+                        .registrationId(REGISTRATION_ID)
                         .clientId(props.getClientId())
                         .clientSecret(props.getClientSecret())
                         .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                         .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-                        .redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
+                        .redirectUri(redirectUri)
                         .scope(props.scopeList())
-                        .issuerUri(props.getIssuerUri())
                         .clientName("企业身份源 (OIDC)")
                         .build();
                 log.info("[OIDC] 已注册客户端 registrationId={} issuer={}",

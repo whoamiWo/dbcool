@@ -58,6 +58,8 @@ class AuthControllerTest {
     @MockBean private JwtService jwtService;
     @MockBean private RefreshTokenService refreshTokenService;
     @MockBean private AuditService auditService;
+    @MockBean private PasswordSecurityService passwordSecurityService;
+    @MockBean private LoginFailureService loginFailureService;
 
     @AfterEach
     void clearSecurity() { SecurityContextHolder.clearContext(); }
@@ -179,10 +181,10 @@ class AuthControllerTest {
                         .content(body))
                 .andExpect(status().isUnauthorized());
 
-        // 密码错误也要留痕，且 payload 不含密码原文
-        verify(auditService).log(eq("tenant_default"), eq(uid.toString()), eq("alice"),
-                eq("auth.login.failed"), eq("auth"), eq(uid.toString()),
-                eq(Map.of("username", "alice", "reason", "bad_password")));
+        // 独立事务服务负责计数与失败审计，二者必须在外层 401 回滚后仍提交。
+        verify(loginFailureService).record(org.mockito.ArgumentMatchers.argThat(
+                u -> uid.equals(u.getId()) && "alice".equals(u.getUsername())), eq("bad_password"));
+        verify(userRepository, never()).save(any());
     }
 
     @Test
@@ -194,6 +196,50 @@ class AuthControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void login_wrongPassword_persistsFailureThroughIndependentService() throws Exception {
+        UUID uid = UUID.randomUUID();
+        UserEntity u = user(uid, "alice");
+        when(userRepository.findByUsername("alice")).thenReturn(Optional.of(u));
+        when(passwordEncoder.matches("bad", "$2a$10$hash")).thenReturn(false);
+
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"alice\",\"password\":\"bad\"}"))
+                .andExpect(status().isUnauthorized());
+
+        verify(loginFailureService).record(u, "bad_password");
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void login_lockedAccount_rejectsEvenCorrectPassword() throws Exception {
+        UUID uid = UUID.randomUUID();
+        UserEntity u = user(uid, "alice");
+        u.setLockedUntil(Instant.now().plus(Duration.ofMinutes(10)));
+        when(userRepository.findByUsername("alice")).thenReturn(Optional.of(u));
+        when(passwordSecurityService.remainingLockSeconds(u)).thenReturn(600L);
+
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"alice\",\"password\":\"pw\"}"))
+                .andExpect(status().isTooManyRequests());
+        verify(jwtService, never()).issueAccessToken(any(), anyString(), anyString(), anyList());
+    }
+
+    @Test
+    void refresh_mustChangePassword_rejectsAndRevokesToken() throws Exception {
+        UUID uid = UUID.randomUUID();
+        UserEntity u = user(uid, "alice");
+        u.setMustChangePassword(true);
+        when(refreshTokenService.consume("REFRESH.token")).thenReturn(uid);
+        when(userRepository.findById(uid)).thenReturn(Optional.of(u));
+
+        mockMvc.perform(post("/api/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"REFRESH.token\"}"))
+                .andExpect(status().isForbidden());
+        verify(refreshTokenService).revokeAll(uid);
+        verify(jwtService, never()).issueAccessToken(any(), anyString(), anyString(), anyList());
     }
 
     // ============ refresh ============
@@ -258,11 +304,11 @@ class AuthControllerTest {
         UserEntity u = user(uid, "alice");
         when(userRepository.findById(uid)).thenReturn(Optional.of(u));
         when(passwordEncoder.matches("oldpw", "$2a$10$hash")).thenReturn(true);
-        when(passwordEncoder.encode("newpw")).thenReturn("$2a$10$newhash");
+        when(passwordEncoder.encode("NewPass123")).thenReturn("$2a$10$newhash");
         when(userRepository.save(any())).thenReturn(u);
 
         String body = """
-                {"oldPassword":"oldpw","newPassword":"newpw"}
+                {"oldPassword":"oldpw","newPassword":"NewPass123"}
                 """;
         mockMvc.perform(post("/api/auth/password")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -271,7 +317,7 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.message").value("密码修改成功"));
         verify(userRepository).save(any());
-        verify(passwordEncoder).encode("newpw");
+        verify(passwordEncoder).encode("NewPass123");
     }
 
     @Test
@@ -282,7 +328,7 @@ class AuthControllerTest {
         when(passwordEncoder.matches("bad", "$2a$10$hash")).thenReturn(false);
 
         String body = """
-                {"oldPassword":"bad","newPassword":"newpw"}
+                {"oldPassword":"bad","newPassword":"NewPass123"}
                 """;
         mockMvc.perform(post("/api/auth/password")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -298,7 +344,7 @@ class AuthControllerTest {
         when(userRepository.findById(uid)).thenReturn(Optional.empty());
 
         String body = """
-                {"oldPassword":"oldpw","newPassword":"newpw"}
+                {"oldPassword":"oldpw","newPassword":"NewPass123"}
                 """;
         mockMvc.perform(post("/api/auth/password")
                         .contentType(MediaType.APPLICATION_JSON)

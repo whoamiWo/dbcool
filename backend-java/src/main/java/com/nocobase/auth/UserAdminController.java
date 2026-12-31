@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 用户管理 API(US-301, 平台 Admin 用).
@@ -56,19 +57,21 @@ public class UserAdminController {
 
     @PostMapping
     @PreAuthorize("hasRole(T(com.nocobase.auth.RoleName).ADMIN)")
+    @Transactional
     public ResponseEntity<Map<String, Object>> create(
             @RequestBody @Valid CreateUserRequest req,
             @AuthenticationPrincipal AuthenticatedUser user) {
         UserEntity u = userService.create(req.username(), req.password(), req.displayName(), user.tenantId());
         auditService.log(user.tenantId(), user.userId().toString(), user.username(),
                 "user.create", "user", u.getId().toString(),
-                Map.of("username", req.username(), "display_name", req.displayName()));
+                auditPayload("username", req.username(), "display_name", u.getDisplayName()));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(Map.of("code", 0, "message", "success", "data", toDto(u)));
     }
 
     @PatchMapping("/{id}")
     @PreAuthorize("hasRole(T(com.nocobase.auth.RoleName).ADMIN)")
+    @Transactional
     public Map<String, Object> update(
             @PathVariable UUID id,
             @RequestBody UpdateUserRequest req,
@@ -100,20 +103,25 @@ public class UserAdminController {
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole(T(com.nocobase.auth.RoleName).ADMIN)")
+    @Transactional
     public Map<String, Object> delete(
             @PathVariable UUID id,
             @AuthenticationPrincipal AuthenticatedUser user) {
         UserEntity before = userService.get(id, user.tenantId());
-        userService.delete(id, user.tenantId());
+        // 必须先于 users 删除入队：同一事务提交时 Hibernate 按入队顺序执行 DELETE，
+        // 若先删 users 会触发 DB 外键 ON DELETE CASCADE 先删 user_roles，
+        // 随后 JPA 再删 user_roles 会因影响行数为 0 抛 StaleObjectStateException(500)。
         userRoleRepository.deleteByIdUserId(id);
+        userService.delete(id, user.tenantId());
         auditService.log(user.tenantId(), user.userId().toString(), user.username(),
                 "user.delete", "user", id.toString(),
-                Map.of("username", before.getUsername(), "display_name", before.getDisplayName()));
+                auditPayload("username", before.getUsername(), "display_name", before.getDisplayName()));
         return Map.of("code", 0, "message", "deleted");
     }
 
     @PostMapping("/{id}/roles/{roleId}")
     @PreAuthorize("hasRole(T(com.nocobase.auth.RoleName).ADMIN)")
+    @Transactional
     public Map<String, Object> assignRole(
             @PathVariable UUID id,
             @PathVariable UUID roleId,
@@ -127,6 +135,7 @@ public class UserAdminController {
 
     @DeleteMapping("/{id}/roles/{roleId}")
     @PreAuthorize("hasRole(T(com.nocobase.auth.RoleName).ADMIN)")
+    @Transactional
     public Map<String, Object> removeRole(
             @PathVariable UUID id,
             @PathVariable UUID roleId,
@@ -149,6 +158,12 @@ public class UserAdminController {
                 "data", userService.getEffectivePermissions(id, user.tenantId()));
     }
 
+    private static Map<String, Object> auditPayload(Object... kv) {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) m.put((String) kv[i], kv[i + 1]);
+        return m;
+    }
+
     private Map<String, Object> toDto(UserEntity u) {
         Map<String, Object> dto = new HashMap<>();
         dto.put("id", u.getId().toString());
@@ -169,6 +184,16 @@ public class UserAdminController {
         dto.put("manager_id", u.getManagerId() == null ? null : u.getManagerId().toString());
         dto.put("joined_at", u.getJoinedAt() == null ? null : u.getJoinedAt().toString());
         return dto;
+    }
+
+    private String resolveManagerName(UserEntity u) {
+        if (u.getManagerId() == null) return null;
+        try {
+            UserEntity m = userService.get(u.getManagerId(), u.getTenantId());
+            return m != null ? (m.getDisplayName() != null ? m.getDisplayName() : m.getUsername()) : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private Map<String, Object> toRoleDto(RoleEntity r) {

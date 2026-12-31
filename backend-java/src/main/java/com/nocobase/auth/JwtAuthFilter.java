@@ -25,6 +25,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     /** A-5：禁用/离职账号的旧 token 即刻失效（Redis 60s 缓存 + 主动失效） */
     private final UserStatusService userStatusService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PasswordSecurityService passwordSecurityService;
+
     public JwtAuthFilter(JwtService jwtService, UserStatusService userStatusService) {
         this.jwtService = jwtService;
         this.userStatusService = userStatusService;
@@ -73,6 +76,26 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                             null,
                             authorities
                     );
+                    if (passwordSecurityService != null) {
+                        PasswordSecurityService.SessionCheck session;
+                        try {
+                            session = passwordSecurityService.checkSession(userId, tenantId, claims.getIssuedAt());
+                        } catch (Exception e) {
+                            log.warn("[jwt] 用户安全状态查询失败，拒绝 token userId={}", userId);
+                            filterChain.doFilter(request, response);
+                            return;
+                        }
+                        if (!session.valid()) {
+                            filterChain.doFilter(request, response);
+                            return;
+                        }
+                        if (session.mustChangePassword() && !isPasswordChangeAllowedPath(request.getRequestURI())) {
+                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            response.setContentType("application/json;charset=UTF-8");
+                            response.getWriter().write("{\"code\":4031,\"error\":\"MUST_CHANGE_PASSWORD\",\"message\":\"首次登录或密码已重置，请先修改密码后再使用系统\"}");
+                            return;
+                        }
+                    }
                     SecurityContextHolder.getContext().setAuthentication(auth);
                     // Week 41 D6 Step G1:绑定 tenantId 到 ThreadLocal
                     if (tenantId != null && !tenantId.isBlank()) {
@@ -85,6 +108,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             // 重要:防止线程复用导致 tenantId 泄漏到下一个请求
             TenantContext.clear();
         }
+    }
+
+    private boolean isPasswordChangeAllowedPath(String uri) {
+        if (uri == null) return false;
+        for (String p : new String[]{"/api/auth/password", "/api/auth/me", "/api/auth/logout", "/api/auth/refresh", "/api/health", "/actuator/health"}) {
+            if (uri.equals(p)) return true;
+        }
+        return false;
     }
 
     /**

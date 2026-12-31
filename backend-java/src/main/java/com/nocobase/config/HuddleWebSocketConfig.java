@@ -30,18 +30,24 @@ public class HuddleWebSocketConfig implements WebSocketConfigurer {
     private final JwtService jwtService;
     private final HuddleSignalingHandler huddleSignalingHandler;
     private final SecurityConfig securityConfig;
+    private final com.nocobase.auth.UserStatusService userStatusService;
+    private final com.nocobase.auth.PasswordSecurityService passwordSecurityService;
 
     public HuddleWebSocketConfig(JwtService jwtService, HuddleSignalingHandler huddleSignalingHandler,
-                                 SecurityConfig securityConfig) {
+                                 SecurityConfig securityConfig,
+                                 com.nocobase.auth.UserStatusService userStatusService,
+                                 com.nocobase.auth.PasswordSecurityService passwordSecurityService) {
         this.jwtService = jwtService;
         this.huddleSignalingHandler = huddleSignalingHandler;
         this.securityConfig = securityConfig;
+        this.userStatusService = userStatusService;
+        this.passwordSecurityService = passwordSecurityService;
     }
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         registry.addHandler(huddleSignalingHandler, "/ws/huddle")
-                .addInterceptors(new StompHandshakeInterceptor(jwtService))
+                .addInterceptors(new StompHandshakeInterceptor(jwtService, userStatusService, passwordSecurityService))
                 // PHASE114 加固: 原为 "*" 任意源放行，现与 REST 同源白名单对齐
                 .setAllowedOriginPatterns(securityConfig.allowedOrigins().toArray(new String[0]));
     }
@@ -52,6 +58,9 @@ public class HuddleWebSocketConfig implements WebSocketConfigurer {
      * 与 {@code RedisStompBridgeConfig} 同样的容器方式，不另起 Redis 连接配置。
      */
     @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            prefix = "app.websocket.redis-bridge", name = "enabled",
+            havingValue = "true", matchIfMissing = true)
     public RedisMessageListenerContainer huddleBridgeListenerContainer(
             RedisConnectionFactory connectionFactory,
             HuddleSignalingHandler huddleSignalingHandler

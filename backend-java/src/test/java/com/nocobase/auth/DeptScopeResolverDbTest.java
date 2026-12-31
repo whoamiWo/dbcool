@@ -65,8 +65,8 @@ class DeptScopeResolverDbTest {
     }
 
     private void insertUser(UUID id, String username, UUID dept) {
-        jdbc.update("INSERT INTO users (id, username, tenant_id, enabled, password_set, created_at, status, department_id) "
-                        + "VALUES (?, ?, ?, TRUE, TRUE, ?, 'ACTIVE', ?)",
+        jdbc.update("INSERT INTO users (id, username, tenant_id, enabled, password_set, must_change_password, failed_login_attempts, created_at, status, department_id) "
+                        + "VALUES (?, ?, ?, TRUE, TRUE, FALSE, 0, ?, 'ACTIVE', ?)",
                 id, username, TENANT, Instant.now(), dept);
     }
 

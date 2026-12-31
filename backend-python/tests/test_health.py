@@ -9,12 +9,32 @@ from jose import jwt
 
 from nocobase_py.config import get_settings
 from nocobase_py.main import create_app
+from nocobase_py.security import (
+    UserSessionSecurity,
+    get_session_security_provider,
+)
+
+
+class _SessionProvider:
+    """测试专用 provider；只通过 FastAPI dependency override 生效."""
+
+    async def get_user_session(self, user_id: str) -> UserSessionSecurity:
+        return UserSessionSecurity(
+            user_id=user_id,
+            tenant_id="tenant_xyz" if user_id == "u-42" else ("t-1" if user_id == "u-1" else "tenant_abc"),
+            enabled=True,
+            status="ACTIVE",
+            must_change_password=False,
+            password_changed_at=None,
+        )
 
 
 @pytest.fixture
 def client() -> TestClient:
-    """FastAPI 测试客户端."""
-    return TestClient(create_app())
+    """FastAPI 测试客户端；生产 provider 在此显式替换，不访问真实数据库."""
+    app = create_app()
+    app.dependency_overrides[get_session_security_provider] = lambda: _SessionProvider()
+    return TestClient(app)
 
 
 def _issue_test_token(user_id: str = "u-1", username: str = "alice", tenant_id: str = "t-1") -> str:

@@ -1,5 +1,6 @@
 package com.nocobase.auth.oidc;
 
+import java.util.Arrays;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -8,20 +9,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * <p>对接企业已有身份源：Keycloak / Azure AD / Okta / AD FS 等标准 OIDC 提供方。
  *
- * <p><b>缺省即禁用</b>：{@code enabled=false} 或未配置 client-id 时不注册
- * ClientRegistration，不影响既有账密 / 钉钉 / 飞书登录链路。
+ * <p><b>缺省即禁用</b>：{@code enabled=false} 或未配齐 client-id/client-secret/issuer-uri 时不注册
+ * ClientRegistration，也不启用 oauth2Login 过滤器链，不影响既有账密 / 钉钉 / 飞书登录链路。
  *
- * <p>配置示例（application.yml 的 app 节下）：
- * <pre>
- * app:
- *   oidc:
- *     enabled: true
- *     issuer-uri: http://keycloak:8080/realms/nocobase
- *     client-id: nocobase-web
- *     client-secret: xxx
- *     scope: openid,profile,email
- *     success-redirect: http://localhost:5173/oidc/callback
- * </pre>
+ * <p><b>重定向地址</b>：默认 {@code success-redirect=/oidc/callback}（同源相对路径，避免反代部署后跳到
+ * localhost:5173）；如配置了固定 {@code redirect-uri}（如 {@code https://host:5443/login/oauth2/code/nocobase-oidc}），
+ * 回调地址不依赖 Host 头推导。
  */
 @ConfigurationProperties(prefix = "app.oidc")
 public class OidcProperties {
@@ -41,14 +34,14 @@ public class OidcProperties {
     /** 申请的 scope，默认 openid,profile,email。 */
     private String scope = "openid,profile,email";
 
-    /**
-     * 登录成功后重定向前端的地址（只拼接一次性 ?code=）。
-     * 前端需在该路由用 code 交换本地 JWT。
-     */
-    private String successRedirect = "http://localhost:5173/oidc/callback";
+    /** 登录成功后重定向前端的地址（根相对路径或绝对 URL，拼接一次性 ?code=）。 */
+    private String successRedirect = "/oidc/callback";
 
     /** 登录入口路径（前端跳转到此路径触发 IdP 授权）。 */
     private String loginPath = "/oauth2/authorization/nocobase-oidc";
+
+    /** 可选固定 OAuth2 回调 URI；留空则按当前请求 scheme/host/port 推导。 */
+    private String redirectUri = "";
 
     public boolean isEnabled() {
         return enabled;
@@ -91,7 +84,7 @@ public class OidcProperties {
     }
 
     public String getSuccessRedirect() {
-        return successRedirect;
+        return successRedirect == null || successRedirect.isBlank() ? "/oidc/callback" : successRedirect;
     }
 
     public void setSuccessRedirect(String successRedirect) {
@@ -99,11 +92,19 @@ public class OidcProperties {
     }
 
     public String getLoginPath() {
-        return loginPath;
+        return loginPath == null || loginPath.isBlank() ? "/oauth2/authorization/nocobase-oidc" : loginPath;
     }
 
     public void setLoginPath(String loginPath) {
         this.loginPath = loginPath;
+    }
+
+    public String getRedirectUri() {
+        return redirectUri;
+    }
+
+    public void setRedirectUri(String redirectUri) {
+        this.redirectUri = redirectUri;
     }
 
     /** scope 字符串转列表（逗号分隔）。 */
@@ -111,16 +112,17 @@ public class OidcProperties {
         if (scope == null || scope.isBlank()) {
             return List.of("openid", "profile", "email");
         }
-        return java.util.Arrays.stream(scope.split(","))
+        return Arrays.stream(scope.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toList();
     }
 
-    /** 是否具备启用条件（开关打开且必填项齐备）。 */
+    /** 是否具备启用条件（开关打开且 issuer/client-id/client-secret 齐备）。 */
     public boolean isConfigured() {
         return enabled
                 && issuerUri != null && !issuerUri.isBlank()
-                && clientId != null && !clientId.isBlank();
+                && clientId != null && !clientId.isBlank()
+                && clientSecret != null && !clientSecret.isBlank();
     }
 }

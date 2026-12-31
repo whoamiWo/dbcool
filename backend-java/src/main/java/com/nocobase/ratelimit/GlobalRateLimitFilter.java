@@ -89,6 +89,7 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
         } else if (LOGIN_PATTERN.matcher(path).matches()) {
             limit = properties.getLogin().getLimit();
             windowSeconds = properties.getLogin().getWindowSeconds();
+            // 登录请求尚无认证主体，只能按真实客户端 IP 隔离；暴力破解由单账号失败锁定兜底
             key = buildKey(request, path);
         } else if (IM_SEND_PATTERN.matcher(path).matches() && "POST".equals(request.getMethod())) {
             limit = properties.getIm().getLimit();
@@ -169,6 +170,7 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
                 || ip.startsWith("169.254.")
                 || ip.matches("^172\\.(1[6-9]|2[0-9]|3[01])\\..*");
     }
+
 
     private String extractUserId(HttpServletRequest request) {
         Object principal = org.springframework.security.core.context.SecurityContextHolder

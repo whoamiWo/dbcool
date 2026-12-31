@@ -38,6 +38,12 @@ public class AuthController {
     private final RefreshTokenService refreshTokenService;
     private final AuditService auditService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PasswordSecurityService passwordSecurityService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LoginFailureService loginFailureService;
+
     public AuthController(
             UserRepository userRepository,
             UserRoleRepository userRoleRepository,
@@ -99,12 +105,27 @@ public class AuthController {
                     "该账号由企业平台托管，请使用 SSO 登录");
         }
 
+        if (passwordSecurityService != null) {
+            long lockSec = passwordSecurityService.remainingLockSeconds(user);
+            if (lockSec > 0) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                        "连续密码错误次数过多，账号已锁定，请 " + Math.max(1, (lockSec + 59) / 60) + " 分钟后再试");
+            }
+        }
+
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-            auditService.log(user.getTenantId(), user.getId().toString(), user.getUsername(),
-                    "auth.login.failed", "auth", user.getId().toString(),
-                    Map.of("username", user.getUsername(), "reason", "bad_password"));
+            if (loginFailureService != null) {
+                loginFailureService.record(user, "bad_password");
+            } else {
+                auditService.log(user.getTenantId(), user.getId().toString(), user.getUsername(),
+                        "auth.login.failed", "auth", user.getId().toString(),
+                        Map.of("username", user.getUsername(), "reason", "bad_password"));
+            }
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "账号或密码错误");
         }
+        userRepository.resetLoginFailures(user.getId());
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
 
         // A-5：禁用/离职账号不得再获得新会话（签发前拦截，避免"签完再失效"的窗口）
         if (!user.isActiveEmployee()) {
@@ -141,7 +162,8 @@ public class AuthController {
                                 "username", user.getUsername(),
                                 "display_name", user.getDisplayName() != null ? user.getDisplayName() : user.getUsername(),
                                 "tenant_id", user.getTenantId(),
-                                "roles", roleNames
+                                "roles", roleNames,
+                                "must_change_password", user.isMustChangePassword()
                         ),
                         "issued_at", Instant.now().toString()
                 )
@@ -165,10 +187,16 @@ public class AuthController {
                 .orElse(null);
         
         if (user == null) {
+            refreshTokenService.revokeAll(userId);
             auditService.log("unknown", userId.toString(), "anonymous",
                     "auth.refresh.failed", "auth", userId.toString(),
                     Map.of("userId", userId.toString(), "reason", "user_not_found"));
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "用户不存在");
+        }
+
+        if (user.isMustChangePassword()) {
+            refreshTokenService.revokeAll(userId);
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "请先修改初始密码后再刷新会话");
         }
 
         // A-5：禁用/离职账号的 refresh 同样必须失效，否则等于永久有效
@@ -233,10 +261,31 @@ public class AuthController {
         if (!passwordEncoder.matches(request.oldPassword(), dbUser.getPasswordHash())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "旧密码错误");
         }
+        PasswordPolicy.validate(request.newPassword(), dbUser.getUsername());
         dbUser.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         dbUser.setPasswordSet(true);
+        dbUser.setMustChangePassword(false);
+        dbUser.setPasswordChangedAt(Instant.now());
+        dbUser.setFailedLoginAttempts(0);
+        dbUser.setLockedUntil(null);
         userRepository.save(dbUser);
-        return Map.of("code", 0, "message", "密码修改成功");
+        refreshTokenService.revokeAll(dbUser.getId());
+        auditService.log(dbUser.getTenantId(), dbUser.getId().toString(), dbUser.getUsername(),
+                "auth.password.changed", "auth", dbUser.getId().toString(),
+                Map.of("username", dbUser.getUsername()));
+        var roles = roleRepository.findRoleNamesByUserId(dbUser.getId(), dbUser.getTenantId());
+        String accessToken = jwtService.issueAccessToken(dbUser.getId(), dbUser.getUsername(), dbUser.getTenantId(), roles);
+        String refreshToken = refreshTokenService.issue(dbUser.getId());
+        Map<String, Object> tokenData = new java.util.HashMap<>();
+        tokenData.put("access_token", accessToken != null ? accessToken : "");
+        tokenData.put("refresh_token", refreshToken != null ? refreshToken : "");
+        tokenData.put("token_type", "Bearer");
+        tokenData.put("expires_in", jwtService.getAccessTtl() != null ? jwtService.getAccessTtl().toSeconds() : 900L);
+        Map<String, Object> resp = new java.util.HashMap<>();
+        resp.put("code", 0);
+        resp.put("message", "密码修改成功");
+        resp.put("data", tokenData);
+        return resp;
     }
 
     public record ChangePasswordRequest(
@@ -267,7 +316,8 @@ public class AuthController {
                         "username", dbUser.getUsername(),
                         "tenant_id", dbUser.getTenantId(),
                         "roles", roleNames,
-                        "created_at", dbUser.getCreatedAt().toString()
+                        "created_at", dbUser.getCreatedAt().toString(),
+                        "must_change_password", dbUser.isMustChangePassword()
                 )
         );
     }

@@ -8,8 +8,25 @@ import pytest
 from fastapi import HTTPException
 from jose import jwt
 
+from nocobase_py import security
 from nocobase_py.config import get_settings
-from nocobase_py.security import _is_admin_payload, get_current_admin_user
+from nocobase_py.security import UserSessionSecurity, _is_admin_payload, get_current_admin_user
+
+
+class _SessionProvider:
+    def __init__(self):
+        self.calls = 0
+
+    async def get_user_session(self, user_id: str) -> UserSessionSecurity:
+        self.calls += 1
+        return UserSessionSecurity(
+            user_id=user_id,
+            tenant_id="tenant_default",
+            enabled=True,
+            status="ACTIVE",
+            must_change_password=False,
+            password_changed_at=None,
+        )
 
 
 def _token(payload_extra: dict) -> str:
@@ -19,6 +36,7 @@ def _token(payload_extra: dict) -> str:
         "username": "admin",
         "tid": "tenant_default",
         "typ": "access",
+        "iat": 1_700_000_000,
         **payload_extra,
     }
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithms[0])
@@ -55,12 +73,30 @@ def test_is_admin_payload_rejects_non_admin_claims(claims):
 
 @pytest.mark.asyncio
 async def test_java_style_token_passes_admin_dependency():
-    user = await get_current_admin_user(f"Bearer {_token({'roles': ['admin']})}")
+    provider = _SessionProvider()
+    user = await get_current_admin_user(f"Bearer {_token({'roles': ['admin']})}", provider)
     assert user.user_id.startswith("00000000")
 
 
 @pytest.mark.asyncio
 async def test_non_admin_token_gets_403():
     with pytest.raises(HTTPException) as exc:
-        await get_current_admin_user(f"Bearer {_token({'roles': ['user']})}")
+        await get_current_admin_user(f"Bearer {_token({'roles': ['user']})}", _SessionProvider())
     assert exc.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_admin_dependency_decodes_and_queries_only_once(monkeypatch):
+    provider = _SessionProvider()
+    decode_calls = 0
+    original_decode = security._decode_token
+
+    def counted_decode(token: str):
+        nonlocal decode_calls
+        decode_calls += 1
+        return original_decode(token)
+
+    monkeypatch.setattr(security, "_decode_token", counted_decode)
+    await get_current_admin_user(f"Bearer {_token({'roles': ['admin']})}", provider)
+    assert decode_calls == 1
+    assert provider.calls == 1

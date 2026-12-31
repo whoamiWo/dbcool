@@ -286,6 +286,9 @@ class UserAdminControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.message").value("deleted"));
+        org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(userRoleRepository, userService);
+        inOrder.verify(userRoleRepository).deleteByIdUserId(uid);
+        inOrder.verify(userService).delete(eq(uid), eq("tenant_admin"));
         SecurityContextHolder.clearContext();
     }
 

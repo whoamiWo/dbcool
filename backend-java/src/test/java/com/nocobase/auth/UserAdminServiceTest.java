@@ -103,18 +103,18 @@ class UserAdminServiceTest {
     @Test
     void create_newUser_succeeds() {
         when(userRepository.findByUsername("alice")).thenReturn(Optional.empty());
-        UserEntity u = service.create("alice", "pass123", "Alice Display", "tenant_default");
+        UserEntity u = service.create("alice", "Pass12345", "Alice Display", "tenant_default");
         assertEquals("alice", u.getUsername());
         assertEquals("Alice Display", u.getDisplayName());
         assertTrue(u.isEnabled());
         assertEquals("tenant_default", u.getTenantId());
-        verify(passwordEncoder).encode("pass123");
+        verify(passwordEncoder).encode("Pass12345");
     }
 
     @Test
     void create_nullDisplayName_fallsBackToUsername() {
         when(userRepository.findByUsername("bob")).thenReturn(Optional.empty());
-        UserEntity u = service.create("bob", "pass", null, "tenant_default");
+        UserEntity u = service.create("bob", "Pass12345", null, "tenant_default");
         assertEquals("bob", u.getDisplayName());
     }
 
@@ -240,8 +240,8 @@ class UserAdminServiceTest {
     void resetPassword_withTenantId_encodesNewPassword() {
         UserEntity u = makeUser();
         when(userRepository.findByIdAndTenantId(u.getId(), "tenant_default")).thenReturn(Optional.of(u));
-        service.resetPassword(u.getId(), "newpass", "tenant_default");
-        verify(passwordEncoder).encode("newpass");
+        service.resetPassword(u.getId(), "NewPass123", "tenant_default");
+        verify(passwordEncoder).encode("NewPass123");
         assertEquals("hashed-password", u.getPasswordHash());
         verify(userRepository).save(u);
     }
@@ -251,7 +251,7 @@ class UserAdminServiceTest {
         UserEntity u = makeUser();
         when(userRepository.findByIdAndTenantId(u.getId(), "tenant_wrong")).thenReturn(Optional.empty());
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.resetPassword(u.getId(), "newpass", "tenant_wrong"));
+                () -> service.resetPassword(u.getId(), "NewPass123", "tenant_wrong"));
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
     }
 

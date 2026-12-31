@@ -99,6 +99,19 @@ public class UserEntity {
     @Column(name = "disable_reason")
     private String disableReason;
 
+    /** 首次登录/管理员重置后必须修改密码。 */
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword = false;
+
+    @Column(name = "password_changed_at")
+    private Instant passwordChangedAt;
+
+    @Column(name = "failed_login_attempts", nullable = false)
+    private int failedLoginAttempts = 0;
+
+    @Column(name = "locked_until")
+    private Instant lockedUntil;
+
     public static final String DISABLE_REASON_MANUAL = "MANUAL";
     public static final String DISABLE_REASON_RESIGNED = "RESIGNED";
 
@@ -173,6 +186,18 @@ public class UserEntity {
 
     public String getDisableReason() { return disableReason; }
     public void setDisableReason(String disableReason) { this.disableReason = disableReason; }
+
+    public boolean isMustChangePassword() { return mustChangePassword; }
+    public void setMustChangePassword(boolean mustChangePassword) { this.mustChangePassword = mustChangePassword; }
+
+    public Instant getPasswordChangedAt() { return passwordChangedAt; }
+    public void setPasswordChangedAt(Instant passwordChangedAt) { this.passwordChangedAt = passwordChangedAt; }
+
+    public int getFailedLoginAttempts() { return failedLoginAttempts; }
+    public void setFailedLoginAttempts(int failedLoginAttempts) { this.failedLoginAttempts = failedLoginAttempts; }
+
+    public Instant getLockedUntil() { return lockedUntil; }
+    public void setLockedUntil(Instant lockedUntil) { this.lockedUntil = lockedUntil; }
 
     /** 管理员是否手工禁用（外部同步不得覆盖）。 */
     public boolean isManuallyDisabled() {
