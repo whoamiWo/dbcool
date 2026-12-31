@@ -72,6 +72,7 @@ public class JwtService {
                  .subject(userId.toString())
                  .claims(claims)
                  .issuedAt(Date.from(now))
+                 .claim("iat_ms", now.toEpochMilli())
                  .expiration(Date.from(exp))
                  .signWith(signingKey)
                  .compact();

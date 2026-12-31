@@ -186,6 +186,27 @@ def test_subsecond_password_change_precision_is_accepted(password_changed_at: da
     assert response.json() == {"user_id": _USER_ID, "tenant_id": _TENANT_ID}
 
 
+def test_millisecond_iat_ms_revokes_same_second_pre_change_token():
+    # iat 只有秒级精度，同秒内改密前后 token 的 iat 相同；必须靠 iat_ms 区分
+    second_base = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+    changed_at = second_base.replace(microsecond=500_000)
+    iat_second = int(second_base.timestamp())
+    old_token = _active_token(
+        iat=iat_second, iat_ms=int(changed_at.timestamp() * 1000) - 100
+    )
+    new_token = _active_token(iat=iat_second, iat_ms=int(changed_at.timestamp() * 1000))
+
+    client, _ = _client(_session(password_changed_at=changed_at))
+    assert (
+        client.get("/protected", headers={"Authorization": f"Bearer {old_token}"}).status_code
+        == 401
+    )
+    assert (
+        client.get("/protected", headers={"Authorization": f"Bearer {new_token}"}).status_code
+        == 200
+    )
+
+
 @pytest.mark.asyncio
 async def test_optional_user_returns_none_for_invalid_session_and_database_failure():
     disabled = _SessionProvider(_session(enabled=False))

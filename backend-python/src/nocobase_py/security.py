@@ -131,12 +131,15 @@ def _invalid_session_error() -> HTTPException:
     return _authorization_error("token 无效、已过期或会话已失效")
 
 
-def _identity_from_payload(payload: dict) -> tuple[AuthUser, datetime] | None:
+def _identity_from_payload(
+    payload: dict,
+) -> tuple[AuthUser, datetime, int | None] | None:
     """提取认证所需声明；缺少合法 sub/tid/iat 时不访问数据库."""
     user_id = payload.get("sub")
     username = payload.get("username", "")
     tenant_id = payload.get("tid")
     issued_at_value = payload.get("iat")
+    iat_ms_value = payload.get("iat_ms")
     if (
         not isinstance(user_id, str)
         or not user_id
@@ -146,6 +149,14 @@ def _identity_from_payload(payload: dict) -> tuple[AuthUser, datetime] | None:
         or isinstance(issued_at_value, bool)
     ):
         return None
+    iat_ms: int | None = None
+    if iat_ms_value is not None and not isinstance(iat_ms_value, bool):
+        try:
+            iat_ms_float = float(iat_ms_value)
+            if math.isfinite(iat_ms_float) and iat_ms_float > 0:
+                iat_ms = int(iat_ms_float)
+        except (TypeError, ValueError, OverflowError):
+            iat_ms = None
     try:
         issued_at_seconds = float(issued_at_value)
         if not math.isfinite(issued_at_seconds):
@@ -156,6 +167,7 @@ def _identity_from_payload(payload: dict) -> tuple[AuthUser, datetime] | None:
     return (
         AuthUser(user_id=user_id, username=username, tenant_id=tenant_id),
         issued_at,
+        iat_ms,
     )
 
 
@@ -163,6 +175,7 @@ def _session_is_current(
     user: AuthUser,
     issued_at: datetime,
     session: UserSessionSecurity | None,
+    iat_ms: int | None = None,
 ) -> bool:
     if session is None:
         return False
@@ -174,9 +187,12 @@ def _session_is_current(
     if changed_at is not None:
         if changed_at.tzinfo is None or changed_at.utcoffset() is None:
             return False
-        # 与 Java PasswordSecurityService 一致：只有时间差达到 1 秒才拒绝；
-        # 改密发生在签发后同一秒内，或早于 iat 不足 1 秒，均属于精度差。
-        if changed_at - issued_at >= timedelta(seconds=1):
+        if iat_ms is not None:
+            # 与 Java PasswordSecurityService 一致：有毫秒级 iat_ms 时精确比较，拒绝改密前签发的旧会话。
+            if iat_ms < int(changed_at.timestamp() * 1000):
+                return False
+        elif changed_at - issued_at >= timedelta(seconds=1):
+            # 兼容无 iat_ms 的旧 token：只有时间差达到 1 秒才拒绝。
             return False
     return True
 
@@ -201,7 +217,7 @@ async def _authenticate(
     identity = _identity_from_payload(payload)
     if identity is None:
         raise _invalid_session_error()
-    user, issued_at = identity
+    user, issued_at, iat_ms = identity
 
     try:
         session = await session_provider.get_user_session(user.user_id)
@@ -213,7 +229,7 @@ async def _authenticate(
         # 可替换 provider 同样遵守 fail-closed；仅记日志，不把内部异常变成 500/旁路。
         logger.exception("[auth] 用户会话安全 provider 异常，拒绝认证 user_id=%s", user.user_id)
         raise _invalid_session_error() from None
-    if not _session_is_current(user, issued_at, session):
+    if not _session_is_current(user, issued_at, session, iat_ms):
         raise _invalid_session_error()
     if session.must_change_password:
         raise HTTPException(

@@ -20,7 +20,8 @@
 ### 验证
 
 - PR #25 合并入 `main`（`c5a6170`），主线 `CI`、`Backend CI`（含 `mvn verify` 与 JaCoCo 门禁）、`Docs` 全部通过。
-- Java `mvn -o verify` **2935 tests**（0 failures / 0 errors，JaCoCo BUNDLE LINE **80.47%**）；前端 `vitest` **121 files / 989 passed**；Playwright E2E **260 passed**；契约 **469 × 146 零漂移**。
+- Java `mvn -o verify` **2938 tests**（0 failures / 0 errors，JaCoCo BUNDLE LINE **80.49%**）；前端 `vitest` **121 files / 989 passed**；Python **115 passed / 1 skipped**；Playwright E2E **260 passed**；契约 **469 × 146 零漂移**。
+- 会话吊销毫秒级精确化：JWT 新增 `iat_ms` 声明（`iat` 保持秒级兼容），Java 鉴权过滤器、WebSocket STOMP 握手与 Python 鉴权统一按毫秒比较 `password_changed_at`，消除秒级 `iat` 同秒容差导致的改密/重置后旧 token 1~2 秒残留窗口；无 `iat_ms` 的旧 token 保持原有 1 秒兼容容差。
 - 目标机 `192.168.3.14` 已从 `2.1.6-usability7` 离线升级至含同等运行时修复的 `2.1.6-aclfix` 并实测通过（11/11 升级复验、现场管理员显式授权 29/29）；离线包在 `--network none` 零预置镜像 DinD 内通过首次安装验收。
 
 ## v2.1.6 (2026-12-10)

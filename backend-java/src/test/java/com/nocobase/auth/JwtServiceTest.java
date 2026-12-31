@@ -47,6 +47,19 @@ class JwtServiceTest {
     }
 
     @Test
+    void issueAccessToken_writesIatMsClaimConsistentWithIat() {
+        JwtService svc = newService();
+        String token = svc.issueAccessToken(UUID.randomUUID(), "alice", "tenant_default", List.of("user"));
+        Claims claims = svc.parseAccessToken(token);
+        assertNotNull(claims);
+        Number iatMs = (Number) claims.get("iat_ms");
+        assertNotNull(iatMs);
+        assertTrue(iatMs.longValue() > 0);
+        assertEquals(iatMs.longValue() / 1000, claims.getIssuedAt().toInstant().getEpochSecond());
+        assertThat(PasswordSecurityService.issuedAtMillis(claims)).isEqualTo(iatMs.longValue());
+    }
+
+    @Test
     void issueAccessToken_writesKidInHeader() {
         JwtService svc = newService();
         String token = svc.issueAccessToken(UUID.randomUUID(), "alice", "tenant_default");
