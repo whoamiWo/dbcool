@@ -24,11 +24,11 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
  *   <li>{@link #assertCan} — 推不掉的拒绝检查(403)</li>
  * </ul>
  *
- * <p>判定逻辑:
+ * <p>判定逻辑(默认 fail-closed,可用 app.acl.fail-open=true 临时回退):
  * <pre>
- *   1. 加载用户所有 role 的 ACL policies(按 subject=collectionName)
- *   2. 无任何 policies → 默认允许(开放)
- *   3. 有 policies → 需至少有 1 条 type=ACTION policy action=READ/CREATE 才允许
+ *   1. 加载用户所有 role(含 parent_role_id 继承祖先)的 ACL policies(按 subject=collectionName)
+ *   2. 无相关 policies 或无 ACTION 类型 policies → 拒绝(仅 fail-open=true 时放行)
+ *   3. 有 ACTION policies → 至少 1 条 action 与目标操作匹配才允许
  *   4. type=FIELD policy action=READ → cfg.config.hidden 是不可读字段
  * </pre>
  */

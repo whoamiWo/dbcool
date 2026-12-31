@@ -41,10 +41,14 @@ class RowAclServiceTest {
     /* === evaluate 入口 === */
 
     @Test
-    void evaluateRead_noPolicy_failClosed_denies() {
-        // Stage 1 安全收口:无行级 policy 时 fail-closed(默认拒绝)。
-        assertThat(service.evaluateRead(TENANT, COLLECTION, Map.of("name", "alice"),
-                new RowAclService.Principal(USER.toString(), List.of(ROLE)))).isFalse();
+    void evaluateRead_noPolicy_allowsConsistentWithList() {
+        // 未配置行级策略的集合由 ACTION ACL / data_scope 控制：单条与列表一致放行，
+        // 避免出现「列表 200 可见、单条 GET/PUT/DELETE 404」的自相矛盾。
+        var principal = new RowAclService.Principal(USER.toString(), List.of(ROLE));
+        assertThat(service.evaluateRead(TENANT, COLLECTION, Map.of("name", "alice"), principal)).isTrue();
+        assertThat(service.evaluateUpdate(TENANT, COLLECTION, Map.of("name", "alice"), principal)).isTrue();
+        assertThat(service.evaluateDelete(TENANT, COLLECTION, Map.of("name", "alice"), principal)).isTrue();
+        assertThat(service.filterReadable(TENANT, COLLECTION, List.of(Map.of("name", "alice")), principal)).hasSize(1);
     }
 
     @Test
@@ -182,13 +186,16 @@ class RowAclServiceTest {
     /* === appliesTo: user vs role principal === */
 
     @Test
-    void appliesTo_rolePrincipal_miss() {
+    void appliesTo_rolePrincipal_miss_denies() {
         var p = rowPolicy("role", "other_role", "read",
                 Map.of("field", "x", "op", "eq", "value", "1"));
         when(repo.findApplicable(TENANT, COLLECTION, "read")).thenReturn(List.of(p));
         assertThat(service.evaluateRead(TENANT, COLLECTION,
                 Map.of("x", "999"),
-                new RowAclService.Principal(USER.toString(), List.of(ROLE)))).isTrue();
+                new RowAclService.Principal(USER.toString(), List.of(ROLE)))).isFalse();
+        assertThat(service.filterReadable(TENANT, COLLECTION,
+                List.of(Map.of("x", "999")),
+                new RowAclService.Principal(USER.toString(), List.of(ROLE)))).isEmpty();
     }
 
     /* === $currentUser / $currentRoles 占位符 === */

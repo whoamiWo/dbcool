@@ -25,6 +25,7 @@ import com.nocobase.auth.RoleRepository;
 import com.nocobase.audit.AuditService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -394,6 +395,110 @@ class CollectionControllerTest {
         // 只有 eq:Alice 通过
         assertEquals(1, cap.getValue().size());
         assertEquals("name", cap.getValue().get(0).field());
+    }
+
+    @Test
+    void listRecordsPage_searchesSortsAndTraversesBeyondFirstBatch() {
+        CollectionMetaEntity meta = makeMeta("posts");
+        when(service.get("posts", "tenant_default")).thenReturn(meta);
+        when(service.parseFields(meta)).thenReturn(List.of(
+                new FieldDef("name", "text", false, "Name", null)));
+        List<Map<String, Object>> first = new ArrayList<>();
+        for (int i = 0; i < 500; i++) {
+            first.add(new java.util.HashMap<>(Map.of("id", String.format("%04d", i),
+                    "name", i == 499 ? "Match first" : "other", "created_at", "2026-01-01T00:00:00Z")));
+        }
+        when(service.listRecordsPageAfter(eq("posts"), eq("tenant_default"), eq(null), eq(500), eq(null), eq(List.of())))
+                .thenReturn(first);
+        when(service.listRecordsPageAfter(eq("posts"), eq("tenant_default"),
+                eq("2026-01-01T00:00:00Z|0499"), eq(500), eq(null), eq(List.of())))
+                .thenReturn(List.of(new java.util.HashMap<>(Map.of(
+                        "id", "0500", "name", "Match second", "created_at", "2026-01-01T00:00:00Z"))));
+        when(service.matchFilter(any(), any())).thenReturn(true);
+
+        Map<String, Object> resp = controller.listRecordsPage("posts", 1, 1, "match", "-name", null, testUser);
+
+        assertEquals(1, ((List<?>) resp.get("data")).size());
+        assertEquals("Match second", ((List<Map<String, Object>>) resp.get("data")).get(0).get("name"));
+        assertEquals(true, resp.get("hasNext"));
+        assertEquals(2, resp.get("total"));
+    }
+
+    @Test
+    void listRecordsPage_appliesRowAclBeforePaginationAndHidesFieldsAfterMatch() {
+        CollectionMetaEntity meta = makeMeta("posts");
+        when(service.get("posts", "tenant_default")).thenReturn(meta);
+        when(service.parseFields(meta)).thenReturn(List.of(
+                new FieldDef("name", "text", false, "Name", null)));
+        List<Map<String, Object>> batch = new ArrayList<>();
+        batch.add(new java.util.HashMap<>(Map.of("id", "r1", "name", "secret", "created_at", "2026-01-02T00:00:00Z")));
+        batch.add(new java.util.HashMap<>(Map.of("id", "r2", "name", "public", "created_at", "2026-01-01T00:00:00Z")));
+        when(service.listRecordsPageAfter(eq("posts"), eq("tenant_default"), eq(null), eq(500), eq(null), eq(List.of())))
+                .thenReturn(batch);
+        when(rowAclService.filterReadable(anyString(), anyString(), any(), any()))
+                .thenAnswer(inv -> ((List<Map<String, Object>>) inv.getArgument(2)).stream()
+                        .filter(r -> "public".equals(r.get("name"))).toList());
+
+        Map<String, Object> resp = controller.listRecordsPage("posts", 1, 20, null, null, null, testUser);
+
+        assertEquals(1, ((List<?>) resp.get("data")).size());
+        assertEquals("public", ((List<Map<String, Object>>) resp.get("data")).get(0).get("name"));
+        assertEquals(false, resp.get("hasNext"));
+        assertEquals(1, resp.get("total"));
+    }
+
+    @Test
+    void listRecordsPage_rejectsUndeclaredSortField() {
+        CollectionMetaEntity meta = makeMeta("posts");
+        when(service.get("posts", "tenant_default")).thenReturn(meta);
+        when(service.parseFields(meta)).thenReturn(List.of(
+                new FieldDef("name", "text", false, "Name", null)));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> controller.listRecordsPage("posts", 1, 20, null, "salary", null, testUser));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+    }
+
+    @Test
+    void listRecordsPage_sortsNumbersNumericallyAndRejectsHiddenFieldSideChannels() {
+        CollectionMetaEntity meta = makeMeta("posts");
+        when(service.get("posts", "tenant_default")).thenReturn(meta);
+        when(service.parseFields(meta)).thenReturn(List.of(
+                new FieldDef("amount", "number", false, "Amount", null),
+                new FieldDef("secret", "text", false, "Secret", null)));
+        when(aclEnforcer.filterReadableFields(any(), anyString(), eq("posts")))
+                .thenReturn(java.util.Set.of("secret"));
+        List<Map<String, Object>> batch = new ArrayList<>();
+        batch.add(new java.util.HashMap<>(Map.of("id", "00000000-0000-0000-0000-000000000001",
+                "amount", "10", "secret", "topsecret", "created_at", "2026-01-01T00:00:00Z")));
+        batch.add(new java.util.HashMap<>(Map.of("id", "00000000-0000-0000-0000-000000000002",
+                "amount", "2", "secret", "other", "created_at", "2026-01-01T00:00:00Z")));
+        when(service.listRecordsPageAfter(eq("posts"), eq("tenant_default"), eq(null), eq(500), eq(null), eq(List.of())))
+                .thenReturn(batch);
+        when(aclEnforcer.filterRecord(any(), anyString(), anyString(), any())).thenAnswer(inv -> {
+            Map<String, Object> copy = new java.util.HashMap<>(inv.getArgument(3));
+            copy.remove("secret");
+            return copy;
+        });
+
+        Map<String, Object> resp = controller.listRecordsPage("posts", 1, 20, null, "amount", null, testUser);
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) resp.get("data");
+        assertEquals("2", rows.get(0).get("amount"));
+        assertEquals("10", rows.get(1).get("amount"));
+        assertTrue(rows.get(0).get("secret") == null);
+
+        Map<String, Object> keywordHidden = controller.listRecordsPage(
+                "posts", 1, 20, "topsecret", null, null, testUser);
+        assertEquals(0, keywordHidden.get("total"));
+
+        ResponseStatusException sortHidden = assertThrows(ResponseStatusException.class,
+                () -> controller.listRecordsPage("posts", 1, 20, null, "secret", null, testUser));
+        assertEquals(HttpStatus.BAD_REQUEST, sortHidden.getStatusCode());
+
+        ResponseStatusException filterHidden = assertThrows(ResponseStatusException.class,
+                () -> controller.listRecordsPage("posts", 1, 20, null, null, "secret:eq:topsecret", testUser));
+        assertEquals(HttpStatus.BAD_REQUEST, filterHidden.getStatusCode());
     }
 
     @Test

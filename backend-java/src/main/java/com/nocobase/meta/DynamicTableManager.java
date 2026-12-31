@@ -250,16 +250,51 @@ public class DynamicTableManager {
      * @param afterId 上一页最后一条 id；null/空表示第一页
      */
     public List<String> listRecordsAfter(String collectionName, String afterId, int limit) {
+        return listRecordsAfter(collectionName, afterId, limit, null, java.util.List.of());
+    }
+
+    /** 带数据范围谓词的稳定游标查询。 */
+    public List<String> listRecordsAfter(String collectionName, String afterId, int limit,
+                                         String dataScopeWhere, java.util.List<Object> dataScopeParams) {
         validateIdentifier(collectionName); // PHASE116 加固
         StringBuilder sql = new StringBuilder("SELECT (" + RECORD_PROJECTION + ")::text FROM ")
                 .append(physicalTableName(collectionName))
                 .append(" WHERE deleted_at IS NULL");
         List<Object> args = new ArrayList<>();
+        if (dataScopeWhere != null && !dataScopeWhere.isBlank()) {
+            sql.append(" AND (").append(dataScopeWhere).append(')');
+            if (dataScopeParams != null) args.addAll(dataScopeParams);
+        }
         if (afterId != null && !afterId.isBlank()) {
             sql.append(" AND id > ?::uuid");
             args.add(afterId);
         }
         sql.append(" ORDER BY id ASC LIMIT ?");
+        args.add(Math.max(1, Math.min(limit, 500)));
+        return jdbc.queryForList(sql.toString(), String.class, args.toArray());
+    }
+
+    /** 业务列表按创建时间和唯一 id 翻页；同秒创建的记录不会跨页遗漏。 */
+    public List<String> listRecordsByCreatedCursor(String collectionName, String cursor, int limit,
+                                                   String dataScopeWhere, java.util.List<Object> dataScopeParams) {
+        validateIdentifier(collectionName);
+        StringBuilder sql = new StringBuilder("SELECT (" + RECORD_PROJECTION + ")::text FROM ")
+                .append(physicalTableName(collectionName))
+                .append(" WHERE deleted_at IS NULL");
+        List<Object> args = new ArrayList<>();
+        if (dataScopeWhere != null && !dataScopeWhere.isBlank()) {
+            sql.append(" AND (").append(dataScopeWhere).append(')');
+            if (dataScopeParams != null) args.addAll(dataScopeParams);
+        }
+        if (cursor != null && !cursor.isBlank()) {
+            String[] parts = cursor.split("\\|", 2);
+            if (parts.length != 2) throw new IllegalArgumentException("无效记录游标");
+            sql.append(" AND (created_at < ?::timestamptz OR (created_at = ?::timestamptz AND id > ?::uuid))");
+            args.add(parts[0]);
+            args.add(parts[0]);
+            args.add(parts[1]);
+        }
+        sql.append(" ORDER BY created_at DESC, id ASC LIMIT ?");
         args.add(Math.max(1, Math.min(limit, 500)));
         return jdbc.queryForList(sql.toString(), String.class, args.toArray());
     }

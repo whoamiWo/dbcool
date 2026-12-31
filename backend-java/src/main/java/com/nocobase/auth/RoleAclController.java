@@ -14,6 +14,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
+import com.nocobase.auth.JwtAuthFilter.AuthenticatedUser;
 
 /**
  * 角色 + ACL 策略 API(US-302 ~ US-307 + US-308 角色继承).
@@ -47,7 +50,9 @@ public class RoleAclController {
 
     @PreAuthorize("hasRole(T(com.nocobase.auth.RoleName).ADMIN)")
     @PostMapping("/roles")
-    public ResponseEntity<Map<String, Object>> createRole(@RequestBody @Valid CreateRoleRequest req) {
+    @Transactional
+    public ResponseEntity<Map<String, Object>> createRole(@RequestBody @Valid CreateRoleRequest req,
+            @AuthenticationPrincipal AuthenticatedUser user) {
         if (roleRepository.existsByNameAndTenantId(req.name(), TenantContext.currentTenantId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "角色名已存在");
         }
@@ -62,7 +67,7 @@ public class RoleAclController {
             assertNoCycle(r.getId(), req.parentRoleId());
         }
         RoleEntity saved = roleRepository.save(r);
-        auditService.log(TenantContext.currentTenantId(), null, "system",
+        auditService.log(TenantContext.currentTenantId(), actorId(user), actorName(user),
                 "role.create", "role", saved.getId().toString(),
                 auditPayload("name", req.name(), "description", req.description(),
                         "parent_role_id", req.parentRoleId()));
@@ -72,7 +77,9 @@ public class RoleAclController {
 
     @PreAuthorize("hasRole(T(com.nocobase.auth.RoleName).ADMIN)")
     @PutMapping("/roles/{id}")
-    public Map<String, Object> updateRole(@PathVariable UUID id, @RequestBody UpdateRoleRequest req) {
+    @Transactional
+    public Map<String, Object> updateRole(@PathVariable UUID id, @RequestBody UpdateRoleRequest req,
+            @AuthenticationPrincipal AuthenticatedUser user) {
         RoleEntity r = roleRepository.findByIdAndTenantId(id, TenantContext.currentTenantId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Role 不存在"));
         Map<String, Object> before = roleDto(r);
@@ -83,15 +90,17 @@ public class RoleAclController {
             r.setParentRoleId(req.parentRoleId());
         }
         RoleEntity saved = roleRepository.save(r);
-        auditService.log(TenantContext.currentTenantId(), null, "system",
+        auditService.log(TenantContext.currentTenantId(), actorId(user), actorName(user),
                 "role.update", "role", id.toString(),
-                Map.of("before", before, "after", roleDto(saved)));
+                auditPayload("before", before, "after", roleDto(saved)));
         return Map.of("code", 0, "message", "success", "data", roleDto(saved));
     }
 
     @PreAuthorize("hasRole(T(com.nocobase.auth.RoleName).ADMIN)")
     @DeleteMapping("/roles/{id}")
-    public Map<String, Object> deleteRole(@PathVariable UUID id) {
+    @Transactional
+    public Map<String, Object> deleteRole(@PathVariable UUID id,
+            @AuthenticationPrincipal AuthenticatedUser user) {
         Map<String, Object> before = roleDto(roleRepository.findByIdAndTenantId(id, TenantContext.currentTenantId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Role 不存在")));
         // 清空子角色引用此 role 的 parent_role_id(避免 FK 失败)
@@ -104,9 +113,9 @@ public class RoleAclController {
         aclRepository.findByRoleIdAndTenantId(id, TenantContext.currentTenantId())
                 .forEach(p -> aclRepository.deleteById(p.getId()));
         roleRepository.deleteById(id);
-        auditService.log(TenantContext.currentTenantId(), null, "system",
+        auditService.log(TenantContext.currentTenantId(), actorId(user), actorName(user),
                 "role.delete", "role", id.toString(),
-                Map.of("before", before, "deleted_acls", deletedAcls));
+                auditPayload("before", before, "deleted_acls", deletedAcls));
         return Map.of("code", 0, "message", "deleted");
     }
 
@@ -162,60 +171,110 @@ public class RoleAclController {
 
     @PreAuthorize("hasRole(T(com.nocobase.auth.RoleName).ADMIN)")
     @PostMapping("/acl")
-    public ResponseEntity<Map<String, Object>> createAcl(@RequestBody @Valid CreateAclRequest req) {
+    @Transactional
+    public ResponseEntity<Map<String, Object>> createAcl(@RequestBody @Valid CreateAclRequest req,
+            @AuthenticationPrincipal AuthenticatedUser user) {
         roleRepository.findByIdAndTenantId(req.roleId(), TenantContext.currentTenantId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Role 不存在"));
         AclPolicyEntity p = new AclPolicyEntity();
         p.setId(UUID.randomUUID());
         p.setRoleId(req.roleId());
-        p.setType(AclPolicyEntity.Type.valueOf(req.type().toUpperCase()));
+        AclPolicyEntity.Type type = parseType(req.type());
+        p.setType(type);
         p.setSubject(req.subject());
-        if (req.action() != null) p.setAction(AclPolicyEntity.Action.valueOf(req.action().toUpperCase()));
-        p.setConfigJson(req.config() != null ? req.config() : "{}");
+        p.setAction(parseAction(req.action()));
+        // FIELD 策略若不指定 action 默认 READ（AclEnforcer 只消费明确 action 的 FIELD 策略），
+        // 避免历史上 action=null 的 FIELD 策略既不隐藏读字段也不限制写。
+        if (type == AclPolicyEntity.Type.FIELD && p.getAction() == null) {
+            p.setAction(AclPolicyEntity.Action.READ);
+        }
+        if (type == AclPolicyEntity.Type.ACTION && p.getAction() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ACTION 策略必须指定 action");
+        }
         applyDataScopeType(p, req.dataScopeType());
+        p.setConfigJson(req.config() != null && !req.config().isBlank() ? req.config() : "{}");
         p.setTenantId(TenantContext.currentTenantId());
         p.setCreatedAt(Instant.now());
         AclPolicyEntity saved = aclRepository.save(p);
-        auditService.log(TenantContext.currentTenantId(), null, "system",
+        auditService.log(TenantContext.currentTenantId(), actorId(user), actorName(user),
                 "acl.policy.create", "acl.policy", saved.getId().toString(),
-                Map.of("role_id", req.roleId(), "type", p.getType(), "subject", req.subject(),
-                        "action", p.getAction(), "config", req.config()));
+                auditPayload("role_id", req.roleId(), "type", p.getType(), "subject", req.subject(),
+                        "action", p.getAction(), "data_scope_type", p.getDataScopeType(),
+                        "config", req.config()));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(Map.of("code", 0, "message", "success", "data", aclDto(saved)));
     }
 
     @PreAuthorize("hasRole(T(com.nocobase.auth.RoleName).ADMIN)")
     @PutMapping("/acl/{id}")
-    public Map<String, Object> updateAcl(@PathVariable UUID id, @RequestBody UpdateAclRequest req) {
+    @Transactional
+    public Map<String, Object> updateAcl(@PathVariable UUID id, @RequestBody UpdateAclRequest req,
+            @AuthenticationPrincipal AuthenticatedUser user) {
         AclPolicyEntity p = aclRepository.findByIdAndTenantId(id, TenantContext.currentTenantId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ACL 不存在"));
         Map<String, Object> before = aclDto(p);
         if (req.config() != null) p.setConfigJson(req.config());
-        if (req.action() != null) p.setAction(AclPolicyEntity.Action.valueOf(req.action().toUpperCase()));
+        if (req.action() != null) p.setAction(parseAction(req.action()));
+        if (p.getType() == AclPolicyEntity.Type.FIELD && p.getAction() == null) {
+            p.setAction(AclPolicyEntity.Action.READ);
+        }
+        if (p.getType() == AclPolicyEntity.Type.ACTION && p.getAction() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ACTION 策略必须指定 action");
+        }
         applyDataScopeType(p, req.dataScopeType());
         AclPolicyEntity saved = aclRepository.save(p);
-        auditService.log(TenantContext.currentTenantId(), null, "system",
+        auditService.log(TenantContext.currentTenantId(), actorId(user), actorName(user),
                 "acl.policy.update", "acl.policy", id.toString(),
-                Map.of("before", before, "after", aclDto(saved)));
+                auditPayload("before", before, "after", aclDto(saved)));
         return Map.of("code", 0, "message", "success", "data", aclDto(saved));
     }
 
     @PreAuthorize("hasRole(T(com.nocobase.auth.RoleName).ADMIN)")
     @DeleteMapping("/acl/{id}")
-    public Map<String, Object> deleteAcl(@PathVariable UUID id) {
+    @Transactional
+    public Map<String, Object> deleteAcl(@PathVariable UUID id,
+            @AuthenticationPrincipal AuthenticatedUser user) {
         AclPolicyEntity p = aclRepository.findByIdAndTenantId(id, TenantContext.currentTenantId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ACL 不存在"));
         Map<String, Object> before = aclDto(p);
         aclRepository.deleteById(id);
-        auditService.log(TenantContext.currentTenantId(), null, "system",
+        auditService.log(TenantContext.currentTenantId(), actorId(user), actorName(user),
                 "acl.policy.delete", "acl.policy", id.toString(),
-                Map.of("before", before));
+                auditPayload("before", before));
         return Map.of("code", 0, "message", "deleted");
     }
 
     // ============================================================
     //  helpers
     // ============================================================
+
+    private static Object actorId(AuthenticatedUser user) {
+        return user != null && user.userId() != null ? user.userId().toString() : "anonymous";
+    }
+
+    private static String actorName(AuthenticatedUser user) {
+        return user != null && user.username() != null ? user.username() : "system";
+    }
+
+    private static AclPolicyEntity.Type parseType(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "type 不能为空");
+        }
+        try {
+            return AclPolicyEntity.Type.valueOf(raw.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "非法的 ACL type: " + raw);
+        }
+    }
+
+    private static AclPolicyEntity.Action parseAction(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return AclPolicyEntity.Action.valueOf(raw.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "非法的 ACL action: " + raw);
+        }
+    }
 
     /** 构建允许 null 值的审计 payload（Map.of 不允许 null）。 */
     private static Map<String, Object> auditPayload(Object... kv) {
@@ -256,6 +315,7 @@ public class RoleAclController {
         dto.put("subject", p.getSubject());
         dto.put("action", p.getAction() != null ? p.getAction().name() : null);
         dto.put("config_json", p.getConfigJson());
+        dto.put("data_scope_type", p.getDataScopeType() != null ? p.getDataScopeType().name() : "ALL");
         dto.put("tenant_id", p.getTenantId());
         dto.put("created_at", p.getCreatedAt().toString());
         return dto;

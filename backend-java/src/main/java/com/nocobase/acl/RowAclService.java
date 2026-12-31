@@ -148,11 +148,11 @@ public class RowAclService {
         List<AclRowPolicyEntity> policies = repository.findApplicable(
                 tenantId, collection, action);
         if (policies.isEmpty()) {
-            // Stage 1 安全收口:无行级 policy 时 fail-closed(默认拒绝)。
-            // 原「无 policy = 放行」语义存在越权风险。
-            log.warn("[row-acl] 无策略放行已关闭:tenant={} collection={} action={} — 拒绝请求",
-                    tenantId, collection, action);
-            return false; // 无 policy = 拒绝
+            // 与列表路径 filterReadable 保持同源：集合未配置行级策略时不做额外行过滤
+            // （集合/动作级访问已由 AclEnforcer.assertCan + data_scope 控制）。
+            // 旧版此处返回 false 会导致「列表 200 可见、单条 GET/PUT/DELETE 404」以及员工连自己新建的记录都打不开。
+            // 只要该集合配置了任一启用中的行策略（policies 非空），未命中 principal 或表达式不满足仍 fail-closed。
+            return true;
         }
         return matchesAny(policies, record, principal);
     }
@@ -165,9 +165,10 @@ public class RowAclService {
         for (AclRowPolicyEntity p : policies) {
             if (appliesTo(p, principal)) applicable.add(p);
         }
-        // 没有任何适用策略 → 放行(无约束)
+        // 集合已配置策略时，没有命中当前 principal 的策略也必须拒绝。
+        // 管理员需要全员可见时，应显式配置全员策略，不能依赖隐式放行。
         if (applicable.isEmpty()) {
-            return true;
+            return false;
         }
         // 适用策略任一命中 → 通过
         for (AclRowPolicyEntity p : applicable) {
