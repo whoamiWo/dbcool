@@ -99,6 +99,51 @@ class RelationResolverTest {
     }
 
     @Test
+    void expandRelations_belongsTo_isIdempotentWhenCalledTwice() {
+        String usersMeta = metaJson(List.of(
+                new FieldDef("name", "text", false, null, null)));
+        CollectionMetaEntity targetMeta = new CollectionMetaEntity();
+        targetMeta.setFieldsJson(usersMeta);
+        when(collectionRepository.findByNameAndTenantId("users", "t1"))
+                .thenReturn(Optional.of(targetMeta));
+        when(tableManager.getRecord(eq("users"), anyString()))
+                .thenReturn(Optional.of("{\"data\":{\"name\":\"Alice\"}}"));
+
+        List<FieldDef> fields = List.of(belongsToField("user_id", "users"));
+        Map<String, Object> record = new LinkedHashMap<>();
+        record.put("user_id", "u-123");
+
+        resolver.expandRelations(fields, record, "t1");
+        resolver.expandRelations(fields, record, "t1");
+
+        assertThat(record.get("user_id")).isEqualTo(Map.of("id", "u-123", "title", "Alice"));
+    }
+
+    @Test
+    void expandRelations_hasMany_isIdempotentWhenCalledTwice() {
+        String usersMeta = metaJson(List.of(
+                new FieldDef("name", "text", false, null, null)));
+        CollectionMetaEntity targetMeta = new CollectionMetaEntity();
+        targetMeta.setFieldsJson(usersMeta);
+        when(collectionRepository.findByNameAndTenantId("users", "t1"))
+                .thenReturn(Optional.of(targetMeta));
+        when(tableManager.getRecord(eq("users"), anyString()))
+                .thenAnswer(inv -> Optional.of(
+                        "{\"data\":{\"name\":\"User-" + inv.getArgument(1) + "\"}}"));
+
+        List<FieldDef> fields = List.of(hasManyField("members", "users"));
+        Map<String, Object> record = new LinkedHashMap<>();
+        record.put("members", List.of("u-1", "u-2"));
+
+        resolver.expandRelations(fields, record, "t1");
+        resolver.expandRelations(fields, record, "t1");
+
+        assertThat(record.get("members")).isEqualTo(List.of(
+                Map.of("id", "u-1", "title", "User-u-1"),
+                Map.of("id", "u-2", "title", "User-u-2")));
+    }
+
+    @Test
     void expandRelations_targetCollectionMissing_keepsOriginal() {
         FieldDef f = new FieldDef("user_id", "belongsTo",
                 false, null, Map.of("target", ""));

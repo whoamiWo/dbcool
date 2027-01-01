@@ -60,9 +60,17 @@ public class RelationResolver {
 
             try {
                 if ("belongsTo".equals(type)) {
+                    // 幂等：CollectionService 与 Controller 都会调用本方法，
+                    // 已展开的 {id,title} 不能再被 String.valueOf 包成字符串。
+                    if (raw instanceof Map<?, ?> m && m.containsKey("id") && m.containsKey("title")) {
+                        continue;
+                    }
                     String id = String.valueOf(raw);
                     record.put(f.name(), Map.of("id", id, "title", titleOf(target, id, tenantId)));
                 } else if (raw instanceof Collection<?> ids) {
+                    if (isAlreadyExpanded(ids)) {
+                        continue;
+                    }
                     List<Map<String, String>> expanded = new ArrayList<>();
                     for (Object o : ids) {
                         String id = String.valueOf(o);
@@ -74,6 +82,17 @@ public class RelationResolver {
                 log.warn("[relation] 展开字段 {} 失败(保留原值): {}", f.name(), e.getMessage());
             }
         }
+    }
+
+    /** hasMany 是否已经展开为 [{id,title}]（避免重复展开把 Map.toString 当成 id）。 */
+    private static boolean isAlreadyExpanded(Collection<?> ids) {
+        if (ids.isEmpty()) return false;
+        for (Object o : ids) {
+            if (!(o instanceof Map<?, ?> m) || !m.containsKey("id") || !m.containsKey("title")) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** 目标 collection 名:{@code options.target} 优先,回退 {@code options.collection}。 */
