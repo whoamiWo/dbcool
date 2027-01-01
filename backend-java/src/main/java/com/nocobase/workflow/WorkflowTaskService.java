@@ -325,6 +325,19 @@ public class WorkflowTaskService {
                         null, null, instance.getTenantId());
             }
         }
+        // 审批工作流进入终态时立即投影审批单并回写业务记录；
+        // 不能依赖后续 /approvals/mine 等查询读时同步，否则订单状态会延迟回写甚至覆盖后续更新。
+        if (instance.getStatus() == WorkflowInstanceEntity.Status.COMPLETED
+                || instance.getStatus() == WorkflowInstanceEntity.Status.FAILED
+                || instance.getStatus() == WorkflowInstanceEntity.Status.TERMINATED) {
+            try {
+                approvalRequestRepository.findByInstanceId(instance.getId())
+                        .map(com.nocobase.approval.ApprovalRequestEntity::getId)
+                        .ifPresent(this::syncApprovalRequestQuietly);
+            } catch (Exception e) {
+                log.warn("[workflow-task] 审批单据同步失败 instance={}: {}", instance.getId(), e.getMessage());
+            }
+        }
     }
 
     /** 给当前所有 PENDING 任务的处理人发「待审批」。 */

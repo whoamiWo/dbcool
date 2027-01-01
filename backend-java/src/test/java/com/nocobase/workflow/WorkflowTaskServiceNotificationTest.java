@@ -3,6 +3,7 @@ package com.nocobase.workflow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -157,6 +158,26 @@ class WorkflowTaskServiceNotificationTest {
         ReflectionTestUtils.invokeMethod(service, "afterAdvance", completed,
                 WorkflowEngine.NodeResult.CONTINUE);
         verify(notifyDispatcher).notifyOne(eq(NotifyDispatcher.APPROVAL_RESULT), eq(applicant), any());
+    }
+
+    @Test
+    @DisplayName("afterAdvance：审批工作流进入终态时立即同步审批单（不依赖 /approvals/mine 读时同步）")
+    void afterAdvance_terminalStatus_syncsApprovalRequestImmediately() {
+        com.nocobase.approval.ApprovalService approvalService =
+                mock(com.nocobase.approval.ApprovalService.class);
+        ReflectionTestUtils.setField(service, "approvalService", approvalService);
+
+        WorkflowInstanceEntity completed = instance(WorkflowInstanceEntity.Status.COMPLETED);
+        ApprovalRequestEntity req = new ApprovalRequestEntity();
+        req.setId(requestId);
+        req.setApplicantId(applicant);
+        when(approvalRequestRepository.findByInstanceId(instanceId)).thenReturn(Optional.of(req));
+        when(approvalRequestRepository.findById(requestId)).thenReturn(Optional.of(req));
+
+        ReflectionTestUtils.invokeMethod(service, "afterAdvance", completed,
+                WorkflowEngine.NodeResult.CONTINUE);
+
+        verify(approvalService).syncStatus(eq(req), isNull());
     }
 
     @Test
