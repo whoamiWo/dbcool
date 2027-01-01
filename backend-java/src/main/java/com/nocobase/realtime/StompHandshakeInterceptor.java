@@ -82,7 +82,8 @@ public class StompHandshakeInterceptor implements HandshakeInterceptor {
             }
             if (passwordSecurityService != null) {
                 PasswordSecurityService.SessionCheck session =
-                        passwordSecurityService.checkSession(userId, tenantId, claims.getIssuedAt());
+                        passwordSecurityService.checkSession(userId, tenantId, claims.getIssuedAt(),
+                                PasswordSecurityService.issuedAtMillis(claims));
                 if (!session.valid() || session.mustChangePassword()) {
                     response.setStatusCode(HttpStatus.UNAUTHORIZED);
                     return false;

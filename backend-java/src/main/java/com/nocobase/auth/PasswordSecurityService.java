@@ -26,6 +26,10 @@ public class PasswordSecurityService {
      * 数据库异常由调用方 fail-closed；任何不匹配均判为会话无效。
      */
     public SessionCheck checkSession(UUID userId, String tenantId, java.util.Date issuedAt) {
+        return checkSession(userId, tenantId, issuedAt, null);
+    }
+
+    public SessionCheck checkSession(UUID userId, String tenantId, java.util.Date issuedAt, Long issuedAtMillis) {
         if (userId == null || tenantId == null || tenantId.isBlank() || issuedAt == null) {
             return new SessionCheck(false, false);
         }
@@ -34,11 +38,29 @@ public class PasswordSecurityService {
             return new SessionCheck(false, false);
         }
         Instant changedAt = user.getPasswordChangedAt();
-        // JWT iat 只有秒级精度，允许不足 1 秒的精度截断差，超过则视为改密前签发的旧会话。
-        if (changedAt != null && issuedAt.toInstant().isBefore(changedAt.minusNanos(999_999_999))) {
-            return new SessionCheck(false, false);
+        if (changedAt != null) {
+            if (issuedAtMillis != null) {
+                // 新签发 token 携带毫秒级 iat_ms，精确拒绝改密前签发的旧会话（消除秒级 iat 同秒绕过窗口）。
+                if (issuedAtMillis < changedAt.toEpochMilli()) {
+                    return new SessionCheck(false, false);
+                }
+            } else if (issuedAt.toInstant().isBefore(changedAt.minusNanos(999_999_999))) {
+                // 兼容无 iat_ms 的旧 token：JWT iat 只有秒级精度，保留不足 1 秒的截断容差。
+                return new SessionCheck(false, false);
+            }
         }
         return new SessionCheck(true, user.isMustChangePassword());
+    }
+
+    /** 从 JWT Claims 提取毫秒级签发时间（无该声明或为非法值时返回 null）。 */
+    public static Long issuedAtMillis(io.jsonwebtoken.Claims claims) {
+        if (claims == null) return null;
+        Object raw = claims.get("iat_ms");
+        if (raw instanceof Number n) {
+            long ms = n.longValue();
+            return ms > 0 ? ms : null;
+        }
+        return null;
     }
 
     /** 检查账号是否因连续密码错误处于锁定期，返回剩余秒数（0 表示未锁定）。 */

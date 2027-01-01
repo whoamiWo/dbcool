@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.jsonwebtoken.Jwts;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Optional;
@@ -84,6 +85,35 @@ class PasswordSecurityServiceTest {
         PasswordSecurityService.SessionCheck forced = service.checkSession(u.getId(), "t1", new Date());
         assertThat(forced.valid()).isTrue();
         assertThat(forced.mustChangePassword()).isTrue();
+    }
+
+    @Test
+    void millisecondIssuedAt_revokesPreChangeTokenEvenWithinSameSecond_andAcceptsPostChangeToken() {
+        UserEntity u = activeUser("t1");
+        long changedMs = (Instant.now().minusSeconds(5).toEpochMilli() / 1000) * 1000 + 500;
+        u.setPasswordChangedAt(Instant.ofEpochMilli(changedMs));
+        when(userRepository.findByIdAndTenantId(u.getId(), "t1")).thenReturn(Optional.of(u));
+
+        // 同一秒内（iat 截断后秒数完全相同）但改密前签发的 token 必须被拒
+        Date sameSecondIat = Date.from(Instant.ofEpochMilli(changedMs - 100).truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        assertThat(service.checkSession(u.getId(), "t1", sameSecondIat).valid()).isTrue(); // 旧 token 兼容容差
+        assertThat(service.checkSession(u.getId(), "t1", sameSecondIat, changedMs - 100).valid()).isFalse();
+        assertThat(service.checkSession(u.getId(), "t1", sameSecondIat, changedMs - 1).valid()).isFalse();
+        // 改密后同毫秒或之后签发的 token 有效
+        assertThat(service.checkSession(u.getId(), "t1", sameSecondIat, changedMs).valid()).isTrue();
+        assertThat(service.checkSession(u.getId(), "t1", sameSecondIat, changedMs + 1).valid()).isTrue();
+    }
+
+    @Test
+    void issuedAtMillis_readsPositiveNumberOnly() {
+        io.jsonwebtoken.Claims ok = Jwts.claims().add("iat_ms", 1700000000123L).build();
+        assertThat(PasswordSecurityService.issuedAtMillis(ok)).isEqualTo(1700000000123L);
+        io.jsonwebtoken.Claims asInt = Jwts.claims().add("iat_ms", 1700000000).build();
+        assertThat(PasswordSecurityService.issuedAtMillis(asInt)).isEqualTo(1700000000L);
+        assertThat(PasswordSecurityService.issuedAtMillis(Jwts.claims().build())).isNull();
+        assertThat(PasswordSecurityService.issuedAtMillis(Jwts.claims().add("iat_ms", -1).build())).isNull();
+        assertThat(PasswordSecurityService.issuedAtMillis(Jwts.claims().add("iat_ms", "bad").build())).isNull();
+        assertThat(PasswordSecurityService.issuedAtMillis(null)).isNull();
     }
 
     @Test

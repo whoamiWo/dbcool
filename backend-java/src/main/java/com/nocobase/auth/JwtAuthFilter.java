@@ -79,7 +79,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     if (passwordSecurityService != null) {
                         PasswordSecurityService.SessionCheck session;
                         try {
-                            session = passwordSecurityService.checkSession(userId, tenantId, claims.getIssuedAt());
+                            session = passwordSecurityService.checkSession(userId, tenantId, claims.getIssuedAt(),
+                                    PasswordSecurityService.issuedAtMillis(claims));
                         } catch (Exception e) {
                             log.warn("[jwt] 用户安全状态查询失败，拒绝 token userId={}", userId);
                             filterChain.doFilter(request, response);
