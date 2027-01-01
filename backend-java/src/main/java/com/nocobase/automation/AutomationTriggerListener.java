@@ -36,7 +36,7 @@ public class AutomationTriggerListener {
      * 订阅 RecordChangeEvent，异步执行匹配的自动化规则。
      */
     @Async
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onRecordChange(RecordChangeEvent event) {
         if (event == null || event.getCollectionName() == null) {
             return;

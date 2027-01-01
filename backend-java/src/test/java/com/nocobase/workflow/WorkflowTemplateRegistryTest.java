@@ -3,6 +3,7 @@ package com.nocobase.workflow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.nocobase.event.RecordChangeEvent;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -90,6 +91,16 @@ class WorkflowTemplateRegistryTest {
                 .as("template %s should have trigger", t.key())
                 .isNotNull()
                 .containsKey("type");
+        }
+    }
+
+    @Test
+    void allTemplates_triggerTypeMatchesRecordCreateMatcher() {
+        String expected = WorkflowTriggerMatcher.mapEventToTriggerType(RecordChangeEvent.ChangeType.CREATE);
+        for (WorkflowTemplate t : registry.list()) {
+            assertThat(t.workflow().trigger())
+                    .as("template %s trigger type must match WorkflowTriggerMatcher", t.key())
+                    .containsEntry("type", expected);
         }
     }
 
