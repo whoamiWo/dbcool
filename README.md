@@ -43,7 +43,7 @@ DBCool 是一个 **NocoBase 风格的中文企业协作平台**，把七类工�
 ## 首次启动（Docker Compose）
 
 生产 Compose 只拉取已发布镜像，不会在缺镜像时本地构建。先复制环境模板并确认 `APP_VERSION`
-指向一个已发布的 GHCR 镜像 tag（当前示例 `2.1.6`；它与源码版本 `VERSION=2.1.7` 是不同概念）：
+指向一个已发布的 GHCR 镜像 tag（当前示例 `2.1.7`；它与源码版本 `VERSION=2.1.7` 是不同概念）：
 
 ```bash
 git clone https://github.com/whoamiWo/dbcool.git && cd dbcool
