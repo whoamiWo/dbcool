@@ -65,7 +65,7 @@ public class WorkflowTemplateRegistry {
                         "Leave Approval",
                         "请假申请提交后自动通知申请人(审批节点待 D4b.5 会签能力上线后补齐)",
                         "leave_request",
-                        Map.of("type", "record.created"),
+                        Map.of("type", "on_create"),
                         List.of(
                                 // 引擎节点类型大写常量(Week 40 B1 修复)。原 "manual" + "notification" 落到 unknown 分支被跳过。
                                 // 注:当前为"提交即通知"流程,APPROVAL 节点待 D4b.5 补齐(描述已同步修正)
@@ -103,7 +103,7 @@ public class WorkflowTemplateRegistry {
                         "Expense Approval",
                         "报销申请按金额条件分支并通知财务(审批节点待 D4b.5 会签能力上线后补齐)",
                         "expense_report",
-                        Map.of("type", "record.created"),
+                        Map.of("type", "on_create"),
                         List.of(
                                 // 引擎节点类型大写常量(Week 40 B1 修复)。
                                 // condition 节点 config 改为 when:{field,op,value} 格式对齐 matchCondition 入参。
@@ -143,7 +143,7 @@ public class WorkflowTemplateRegistry {
                         "Customer Followup",
                         "新客户自动通知销售跟进",
                         "customer",
-                        Map.of("type", "record.created"),
+                        Map.of("type", "on_create"),
                         List.of(
                                 // 引擎节点类型大写常量(Week 40 B1 修复)。
                                 node("notify", "Notify Sales", "NOTIFICATION",

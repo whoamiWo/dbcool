@@ -1,5 +1,6 @@
 package com.nocobase.automation;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -10,11 +11,14 @@ import static org.mockito.Mockito.when;
 import com.nocobase.automation.entity.AutomationRuleEntity;
 import com.nocobase.automation.repository.AutomationRuleRepository;
 import com.nocobase.event.RecordChangeEvent;
+import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.event.TransactionPhase;
 
 /**
  * PHASE105: AutomationTriggerListener 测试。
@@ -57,6 +61,16 @@ class AutomationTriggerListenerTest {
     }
 
     // ── 入参短路 ────────────────────────────────────────────
+    @Test
+    void onRecordChange_fallsBackWhenNoTransactionActive() throws Exception {
+        Method method = AutomationTriggerListener.class.getMethod(
+                "onRecordChange", RecordChangeEvent.class);
+        TransactionalEventListener annotation = method.getAnnotation(TransactionalEventListener.class);
+        assertThat(annotation).isNotNull();
+        assertThat(annotation.phase()).isEqualTo(TransactionPhase.AFTER_COMMIT);
+        assertThat(annotation.fallbackExecution()).isTrue();
+    }
+
     @Test
     void onRecordChange_nullEvent_returnsEarly() {
         listener.onRecordChange(null);
